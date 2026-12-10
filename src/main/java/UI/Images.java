@@ -16,7 +16,7 @@ public final class Images {
     private static final String[] SOUNDS = {
             "/sound/snap_sound.wav", "/sound/defense_sound.wav", "/sound/ultimate.wav", "/sound/callstand.wav",
             "/sound/s_ap.wav", "/sound/slash_sound.WAV", "/sound/block_sound.wav", "/sound/noculti_sound.WAV",
-            "/sound/oraora.wav", "/sound/death.wav", "/sound/attack.wav", "/Stand/ora.wav"};
+            "/sound/oraora.wav", "/sound/death.wav", "/Stand/ora.wav"};
 
     private Images() {}
 

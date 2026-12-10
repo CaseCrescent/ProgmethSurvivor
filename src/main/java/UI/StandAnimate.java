@@ -37,7 +37,6 @@ public class StandAnimate extends ImageView {
     private final Image[] idleFrames = new Image[3];
     private final Image[] attackFrames = new Image[4];
     private final Image[] ultFrames = new Image[11];
-    private static final String PUNCH_SOUND = "/sound/attack.wav";
     private AudioClip attackSound;
     private AudioClip ultimateSound;
 
@@ -172,7 +171,7 @@ public class StandAnimate extends ImageView {
         s.tween(translateXProperty(), 0, dx, 180, Interpolator.EASE_OUT);
         s.tween(translateYProperty(), -IDLE_LIFT, 0, LIFT_MS, Interpolator.EASE_BOTH); // comes down from the hover
         s.frame(this, attackFrames[0], 180).frame(this, attackFrames[1], 150);
-        s.cue(attackSound).cue(Sfx.clip(PUNCH_SOUND)).run(() -> {
+        s.cue(attackSound).run(() -> {
             if (onImpact != null) onImpact.run();
             Pane layer = effects();
             if (layer != null) Fx.ring(layer, boss.getHitX(), boss.getHitY(), Theme.GOLD, 70, 380);
@@ -285,7 +284,6 @@ public class StandAnimate extends ImageView {
         for (int round = 0; round < BARRAGE_ROUNDS; round++) {
             for (int i = 1; i <= 10; i++) s.frame(this, ultFrames[i], 25);
             double share = 0.8 * (round + 1) / BARRAGE_ROUNDS;
-            if (EnemyModel.isHeavyBlow(share)) s.cue(Sfx.clip(PUNCH_SOUND));
             s.run(() -> {
                 if (onHit != null) onHit.accept(share);
             });
@@ -295,7 +293,7 @@ public class StandAnimate extends ImageView {
             enterPose(ATTACK_SCALE, false, blowGap, hostGround);
         });
         s.frame(this, attackFrames[0], 150).frame(this, attackFrames[1], 150);
-        s.cue(attackSound).cue(Sfx.clip(PUNCH_SOUND)).run(() -> {
+        s.run(() -> {
             if (onHit != null) onHit.accept(1.0);
             Pane layer = effects();
             if (layer != null) Fx.ring(layer, boss.getHitX(), boss.getHitY(), Theme.GOLD, 110, 500);

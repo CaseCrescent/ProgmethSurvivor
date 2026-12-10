@@ -182,16 +182,12 @@ public class CutsceneControls {
         StackPane ultRoot = new StackPane();
         ultRoot.setStyle("-fx-background-color: black;");
 
-        Text ultText = new Text("ULTIMATE SKILL!");
-        ultText.setStyle("-fx-font-size: 50px; -fx-fill: " + UI.Theme.GOLD_CSS + "; -fx-font-weight: bold;");
-        ultRoot.getChildren().add(ultText);
-
         sceneManager.getMainRoot().getChildren().add(ultRoot);
 
         // Opening a video stalls the screen for a few frames, so it waits until the fade is over
-        // and the title is standing still.
+        // and the screen is plain black.
         ultRoot.setOpacity(0);
-        FadeTransition in = new FadeTransition(Duration.millis(300), ultRoot);
+        FadeTransition in = new FadeTransition(Duration.millis(200), ultRoot);
         in.setFromValue(0.0);
         in.setToValue(1.0);
         in.setOnFinished(e -> startUltimateVideo(sceneManager, ultRoot, operatorName, onFinished));

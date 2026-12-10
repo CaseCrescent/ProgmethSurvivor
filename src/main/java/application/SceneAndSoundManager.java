@@ -82,7 +82,7 @@ public class SceneAndSoundManager {
         primaryStage.setScene(scene);
         // Esc belongs to the pause menu, so it must not also drop the window out of fullscreen. F11 (or Settings) leaves it.
         primaryStage.setFullScreenExitKeyCombination(new javafx.scene.input.KeyCodeCombination(javafx.scene.input.KeyCode.F11));
-        primaryStage.setFullScreenExitHint("Esc opens the pause menu. Press F11, or use Settings, to leave fullscreen.");
+        primaryStage.setFullScreenExitHint("");
 
         // Scale the game canvas when the window is resized
         scene.widthProperty().addListener((obs, oldVal, newVal) -> scaleRoot(scene));

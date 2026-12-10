@@ -95,7 +95,7 @@ public class NoctisAnimate extends XAnimate {
         Sequence s = Sequence.create();
         for (int i = 13; i <= 21; i++) {
             int hit = i - 17;
-            if (hit >= 1 && hit <= 3) s.cue(attackSound).run(() -> { // one slash for each of the three surges
+            if (hit >= 1 && hit <= 3) (hit == 1 ? s.cue(attackSound) : s).run(() -> { // one slash, on the first surge
                 if (onHit != null) onHit.accept(hit / 3.0);
             });
             s.frame(this, frames[i], i == 17 ? 605 : 155);

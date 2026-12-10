@@ -15,6 +15,7 @@ class application.CutsceneControls {
 - {static} void removeSkipKeys()
 - {static} void handleCleanup(SceneAndSoundManager, StackPane, List<String>)
 + {static} void playUltimateCutscene(SceneAndSoundManager, String, Runnable)
+- {static} void startUltimateVideo(SceneAndSoundManager, StackPane, String, Runnable)
 }
 
 class application.DeployMenu {
@@ -317,13 +318,10 @@ class GameLogic.EnemyAI {
 - {static} int STEP_ASIDE_MS
 - {static} Color BLEED_COLOR
 - {static} int STRIKE_MS
-- {static} String HIT_SOUND
-- {static} String BLOCK_SOUND
 - <<Create>> GameLogic.EnemyAI()
 + {static} void executeEnemyTurn(Enemy, UI.CharacterHpBar, UI.EnemyModel, List<Operator>, List<UI.CharacterHpBar>, List<UI.XAnimate>, Runnable)
 - {static} void attackIfAlive(Enemy, UI.EnemyModel, List<Operator>, List<UI.CharacterHpBar>, List<UI.XAnimate>, Runnable)
 - {static} void launchStrike(UI.EnemyModel, UI.XAnimate, boolean, Runnable)
-- {static} void soundOnArrival(String)
 - {static} void land(Operator, UI.CharacterHpBar, UI.XAnimate, int, boolean, boolean, boolean)
 }
 
@@ -640,7 +638,6 @@ class UI.StandAnimate {
 - Image[] idleFrames
 - Image[] attackFrames
 - Image[] ultFrames
-- {static} String PUNCH_SOUND
 - AudioClip attackSound
 - AudioClip ultimateSound
 - double footX

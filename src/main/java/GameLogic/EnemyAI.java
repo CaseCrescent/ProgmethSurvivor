@@ -1,7 +1,5 @@
 package GameLogic;
 
-import UI.Sfx;
-import javafx.scene.media.AudioClip;
 import UI.CharacterHpBar;
 import UI.Director;
 import UI.EnemyModel;
@@ -52,7 +50,6 @@ public class EnemyAI {
                 System.out.println("Boss takes " + actualBleed + " BLEED damage!");
                 enemyHpBar.showHp(enemy.getHp(), 350);
                 boss.hit();
-                Sfx.play(Sfx.clip(HIT_SOUND));
                 GameLogic.showBossStatus();
                 if (enemy.getHp() <= 0) GameLogic.bossFell();
                 if (Fx.layer() != null) {
@@ -96,7 +93,6 @@ public class EnemyAI {
             if (--pending[0] == 0) Director.after(AFTER_ATTACK_MS, onTurnEnd);
         };
         boss.lunge(LUNGE_DISTANCE, () -> {
-            if (!dodged) soundOnArrival(wasGuarding || actualDamage <= 0 ? BLOCK_SOUND : HIT_SOUND);
             launchStrike(boss, targetAnimate, dodged, () -> {
                 land(targetPlayer, targetHpBar, targetAnimate, actualDamage, wasGuarding, dodged, critical);
                 oneDone.run();
@@ -117,14 +113,6 @@ public class EnemyAI {
     }
 
     private static final int STRIKE_MS = 260;
-    private static final String HIT_SOUND = "/sound/attack.wav";
-    private static final String BLOCK_SOUND = "/sound/block_sound.wav";
-
-    /** Times the effect so it is heard as the boss's strike reaches the hero. */
-    private static void soundOnArrival(String resource) {
-        AudioClip clip = Sfx.clip(resource);
-        Director.after((int) Math.max(0, STRIKE_MS - Sfx.leadMillis(clip)), () -> Sfx.play(clip));
-    }
 
     private static void land(Operator target, CharacterHpBar bar, XAnimate animate, int damage, boolean wasGuarding, boolean dodged, boolean critical) {
         if (dodged) {
