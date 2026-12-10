@@ -1,5 +1,6 @@
 package application;
 
+import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -20,6 +21,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * </p>
  */
 public class CutsceneControls {
+    /** If the intro video is not ready after this long, the game goes on without it instead of hanging. */
+    private static final double INTRO_LOAD_LIMIT_SECONDS = 20;
+    /** Same limit for an ultimate video: it only ends the video if it never became ready. */
+    private static final double ULT_LOAD_LIMIT_SECONDS = 12;
     private static MediaPlayer mediaPlayer;
 
     /** Private constructor — this is a static utility class and should not be instantiated. */
@@ -40,7 +45,6 @@ public class CutsceneControls {
      */
     public static void showIntroCutscene(SceneAndSoundManager sceneManager, List<String> team) {
         sceneManager.pauseBGM();
-        System.gc(); // free RAM before loading video
 
         StackPane cutsceneRoot = new StackPane();
         cutsceneRoot.setStyle("-fx-background-color: black;");
@@ -48,7 +52,7 @@ public class CutsceneControls {
         Text infoText = new Text("NOW LOADING...");
         infoText.setStyle("-fx-font-size: 40px; -fx-fill: white; -fx-font-weight: bold;");
 
-        Text skipText = new Text("Click anywhere to SKIP >>");
+        Text skipText = new Text("Click or press Space to SKIP >>");
         skipText.setStyle("-fx-font-size: 20px; -fx-fill: gray;");
         StackPane.setAlignment(skipText, Pos.BOTTOM_RIGHT);
         skipText.setTranslateX(-20); skipText.setTranslateY(-20);
@@ -59,62 +63,81 @@ public class CutsceneControls {
         sceneManager.fadeIn(cutsceneRoot);
 
         AtomicBoolean isFinished = new AtomicBoolean(false);
+        PauseTransition loadingPause = new PauseTransition(Duration.seconds(0.5)); // lets the screen draw before the load starts
+        PauseTransition loadWatchdog = new PauseTransition(Duration.seconds(INTRO_LOAD_LIMIT_SECONDS));
 
-        // Short pause before starting the load to allow the UI to render first
-        PauseTransition loadingPause = new PauseTransition(Duration.seconds(0.5));
+        // Ends the intro in any state (loading, playing, stalled), once. Every way out goes through here.
+        Runnable finishIntro = () -> {
+            if (isFinished.getAndSet(true)) return;
+            loadingPause.stop();
+            loadWatchdog.stop();
+            if (mediaPlayer != null) {
+                try { mediaPlayer.stop(); } catch (Exception ignored) { /* already stopped */ }
+            }
+            handleCleanup(sceneManager, cutsceneRoot, team);
+        };
+        cutsceneRoot.setOnMouseClicked(ev -> finishIntro.run());
+        installSkipKeys(sceneManager, finishIntro);
+        loadWatchdog.setOnFinished(ev -> finishIntro.run()); // never became ready: carry on into the game instead of hanging
+        loadWatchdog.play();
+
         loadingPause.setOnFinished(e -> {
+            if (isFinished.get()) return;
             try {
-                String videoPath = CutsceneControls.class.getResource("/cutscene/intro.mp4").toExternalForm();
-                Media media = new Media(videoPath);
-
+                Media media = new Media(CutsceneControls.class.getResource("/cutscene/intro.mp4").toExternalForm());
                 if (mediaPlayer != null) {
-                    try { mediaPlayer.dispose(); } catch (Exception ex) {}
+                    try { mediaPlayer.dispose(); } catch (Exception ex) { /* already disposed */ }
                 }
-
-                mediaPlayer = new MediaPlayer(media);
-                MediaView mediaView = new MediaView(mediaPlayer);
-
+                MediaPlayer player = new MediaPlayer(media);
+                mediaPlayer = player;
+                player.setVolume(SceneAndSoundManager.getMasterVolume()); // videos follow the Master setting too
+                MediaView mediaView = new MediaView(player);
                 mediaView.setFitWidth(1280);
                 mediaView.setFitHeight(720);
                 mediaView.setPreserveRatio(false);
 
-                mediaPlayer.setOnReady(() -> {
-                    Platform.runLater(() -> {
-                        cutsceneRoot.getChildren().clear();
-                        cutsceneRoot.getChildren().addAll(mediaView, skipText);
-                        skipText.setVisible(true);
-                        mediaPlayer.seek(Duration.ZERO);
-                        mediaPlayer.play();
-                    });
-                });
-
-                mediaPlayer.setOnError(() -> {
-                    if (!isFinished.getAndSet(true)) handleCleanup(sceneManager, cutsceneRoot, team);
-                });
-
-                mediaPlayer.setOnEndOfMedia(() -> {
-                    if (!isFinished.getAndSet(true)) handleCleanup(sceneManager, cutsceneRoot, team);
-                });
-
-                cutsceneRoot.setOnMouseClicked(ev -> {
-                    if (mediaPlayer.getStatus() == MediaPlayer.Status.PLAYING) {
-                        if (!isFinished.getAndSet(true)) {
-                            mediaPlayer.stop();
-                            handleCleanup(sceneManager, cutsceneRoot, team);
-                        }
-                    }
-                });
-
+                player.setOnReady(() -> Platform.runLater(() -> {
+                    if (isFinished.get() || mediaPlayer != player) return; // skipped while it was getting ready
+                    loadWatchdog.stop();
+                    cutsceneRoot.getChildren().clear();
+                    cutsceneRoot.getChildren().addAll(mediaView, skipText);
+                    skipText.setVisible(true);
+                    player.seek(Duration.ZERO);
+                    player.play();
+                }));
+                player.setOnError(finishIntro);
+                player.setOnEndOfMedia(finishIntro);
             } catch (Exception ex) {
-                // Video not found — skip directly after 2 seconds
-                if (!isFinished.getAndSet(true)) {
-                    PauseTransition mockDelay = new PauseTransition(Duration.seconds(2));
-                    mockDelay.setOnFinished(ev -> sceneManager.startGame(team));
-                    mockDelay.play();
-                }
+                // Video missing or unreadable: show the loading text for a moment, then go on into the game
+                PauseTransition mockDelay = new PauseTransition(Duration.seconds(2));
+                mockDelay.setOnFinished(ev -> finishIntro.run());
+                mockDelay.play();
             }
         });
         loadingPause.play();
+    }
+
+    private static javafx.event.EventHandler<javafx.scene.input.KeyEvent> skipKeys;
+    private static javafx.scene.Scene skipKeysScene;
+
+    /** Space, Enter or Esc skips the cutscene, so it can be skipped without the mouse. Esc is consumed so it cannot also open Pause. */
+    private static void installSkipKeys(SceneAndSoundManager sceneManager, Runnable skip) {
+        removeSkipKeys();
+        skipKeysScene = sceneManager.getPrimaryStage().getScene();
+        skipKeys = e -> {
+            javafx.scene.input.KeyCode code = e.getCode();
+            if (code == javafx.scene.input.KeyCode.SPACE || code == javafx.scene.input.KeyCode.ENTER || code == javafx.scene.input.KeyCode.ESCAPE) {
+                e.consume();
+                skip.run();
+            }
+        };
+        skipKeysScene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, skipKeys);
+    }
+
+    private static void removeSkipKeys() {
+        if (skipKeys != null && skipKeysScene != null) skipKeysScene.removeEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, skipKeys);
+        skipKeys = null;
+        skipKeysScene = null;
     }
 
     /**
@@ -126,6 +149,7 @@ public class CutsceneControls {
      * @param team         List of character names passed to {@code startGame}.
      */
     private static void handleCleanup(SceneAndSoundManager sceneManager, StackPane root, List<String> team) {
+        removeSkipKeys();
         if (mediaPlayer != null) {
             mediaPlayer.dispose();
             mediaPlayer = null;
@@ -149,19 +173,33 @@ public class CutsceneControls {
      * @param onFinished   Runnable executed after the cutscene ends or is skipped.
      */
     public static void playUltimateCutscene(SceneAndSoundManager sceneManager, String operatorName, Runnable onFinished) {
+        if (!SceneAndSoundManager.isUltCutscenesOn()) { // the player turned the ultimate videos off in Settings
+            onFinished.run();
+            return;
+        }
         sceneManager.fadeBGMToLow();
-        System.gc();
 
         StackPane ultRoot = new StackPane();
         ultRoot.setStyle("-fx-background-color: black;");
 
         Text ultText = new Text("ULTIMATE SKILL!");
-        ultText.setStyle("-fx-font-size: 50px; -fx-fill: #f1c40f; -fx-font-weight: bold;");
+        ultText.setStyle("-fx-font-size: 50px; -fx-fill: " + UI.Theme.GOLD_CSS + "; -fx-font-weight: bold;");
         ultRoot.getChildren().add(ultText);
 
         sceneManager.getMainRoot().getChildren().add(ultRoot);
-        sceneManager.fadeIn(ultRoot);
 
+        // Opening a video stalls the screen for a few frames, so it waits until the fade is over
+        // and the title is standing still.
+        ultRoot.setOpacity(0);
+        FadeTransition in = new FadeTransition(Duration.millis(300), ultRoot);
+        in.setFromValue(0.0);
+        in.setToValue(1.0);
+        in.setOnFinished(e -> startUltimateVideo(sceneManager, ultRoot, operatorName, onFinished));
+        in.play();
+    }
+
+    private static void startUltimateVideo(SceneAndSoundManager sceneManager, StackPane ultRoot,
+                                           String operatorName, Runnable onFinished) {
         AtomicBoolean isUltFinished = new AtomicBoolean(false);
 
         try {
@@ -178,28 +216,37 @@ public class CutsceneControls {
                 try { mediaPlayer.dispose(); } catch (Exception ex) {}
             }
 
-            mediaPlayer = new MediaPlayer(media);
-            MediaView mediaView = new MediaView(mediaPlayer);
+            MediaPlayer player = new MediaPlayer(media);
+            mediaPlayer = player;
+            player.setVolume(SceneAndSoundManager.getMasterVolume()); // videos follow the Master setting too
+            MediaView mediaView = new MediaView(player);
             mediaView.setFitWidth(1280);
             mediaView.setFitHeight(720);
             mediaView.setPreserveRatio(false);
 
-            mediaPlayer.setOnReady(() -> {
+            PauseTransition watchdog = new PauseTransition(Duration.seconds(ULT_LOAD_LIMIT_SECONDS));
+            player.setOnReady(() -> {
                 Platform.runLater(() -> {
+                    if (isUltFinished.get() || mediaPlayer != player) return; // skipped while it was getting ready
+                    watchdog.stop(); // it is ready: from here on only the player can end it
                     ultRoot.getChildren().clear();
-                    ultRoot.getChildren().add(mediaView);
-                    mediaPlayer.seek(Duration.ZERO);
-                    mediaPlayer.play();
+                    Text skipHint = new Text("Click or press Space to SKIP >>");
+                    skipHint.setStyle("-fx-font-size: 20px; -fx-fill: gray;");
+                    StackPane.setAlignment(skipHint, Pos.BOTTOM_RIGHT);
+                    skipHint.setTranslateX(-20);
+                    skipHint.setTranslateY(-20);
+                    ultRoot.getChildren().addAll(mediaView, skipHint);
+                    player.seek(Duration.ZERO);
+                    player.play();
                 });
             });
 
             Runnable endAction = () -> {
                 if (!isUltFinished.getAndSet(true)) {
-                    if (mediaPlayer != null) {
-                        mediaPlayer.stop();
-                        mediaPlayer.dispose();
-                        mediaPlayer = null;
-                    }
+                    watchdog.stop();
+                    removeSkipKeys();
+                    // only paused here: closing a player costs several frames, so it waits for the next cutscene
+                    if (mediaPlayer != null) mediaPlayer.pause();
                     sceneManager.fadeOutAndSwitch(ultRoot, () -> {
                         sceneManager.fadeBGMToNormal();
                         onFinished.run();
@@ -207,12 +254,18 @@ public class CutsceneControls {
                 }
             };
 
-            mediaPlayer.setOnEndOfMedia(endAction);
+            player.setOnEndOfMedia(endAction);
+            // if the video cannot be opened, or never becomes ready, carry on with the fight instead of freezing
+            player.setOnError(endAction);
+            watchdog.setOnFinished(ev -> endAction.run());
+            watchdog.play();
             ultRoot.setOnMouseClicked(e -> endAction.run()); // click to skip
+            installSkipKeys(sceneManager, endAction); // Space, Enter or Esc skips too
 
         } catch (Exception ex) {
             // Video not found — skip cutscene and continue
             if (!isUltFinished.getAndSet(true)) {
+                removeSkipKeys();
                 sceneManager.fadeBGMToNormal();
                 sceneManager.getMainRoot().getChildren().remove(ultRoot);
                 onFinished.run();

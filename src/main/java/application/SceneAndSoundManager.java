@@ -36,9 +36,12 @@ public class SceneAndSoundManager {
     private StackPane windowRoot;
 
     // --- Volume settings ---
-    private static double masterVolume = 0.5;
+    // Defaults sit on the 5-step settings bar (3, 2 and 4 blocks), so opening Settings never changes them.
+    private static double masterVolume = 0.6;
     private static double musicVolume = 0.4;
-    private static double sfxVolume = 0.5;
+    private static double sfxVolume = 0.8;
+    /** The music files are mastered hot (about -16 dBFS); this puts effects about 5 dB above the music. */
+    private static final double BGM_TRACK_GAIN = 0.6;
 
     /** Currently playing BGM media player. */
     private javafx.scene.media.MediaPlayer currentBGM;
@@ -70,8 +73,16 @@ public class SceneAndSoundManager {
         this.windowRoot.setStyle("-fx-background-color: black;");
 
         Scene scene = new Scene(windowRoot, 1280, 720);
-        primaryStage.setTitle("CEDT Survivor");
+        primaryStage.setTitle("Progmeth Survivor Part II");
+        primaryStage.getIcons().add(new javafx.scene.image.Image(getClass().getResourceAsStream("/Progmeth.png")));
+        primaryStage.setMinWidth(640);
+        primaryStage.setMinHeight(400);
+        mainRoot.setStyle("-fx-font-family: '" + UI.Theme.FONT_FAMILY + "';");
+        loadSettings();
         primaryStage.setScene(scene);
+        // Esc belongs to the pause menu, so it must not also drop the window out of fullscreen. F11 (or Settings) leaves it.
+        primaryStage.setFullScreenExitKeyCombination(new javafx.scene.input.KeyCodeCombination(javafx.scene.input.KeyCode.F11));
+        primaryStage.setFullScreenExitHint("Esc opens the pause menu. Press F11, or use Settings, to leave fullscreen.");
 
         // Scale the game canvas when the window is resized
         scene.widthProperty().addListener((obs, oldVal, newVal) -> scaleRoot(scene));
@@ -79,6 +90,7 @@ public class SceneAndSoundManager {
 
         primaryStage.show();
         scaleRoot(scene); // initial scale on first show
+        if (startFullScreen) primaryStage.setFullScreen(true);
     }
 
     // ==========================================================
@@ -89,7 +101,59 @@ public class SceneAndSoundManager {
      * Returns the current master volume value.
      * @return Master volume (0.0 – 1.0).
      */
+    private static final String PREFS_NODE = "progmeth-survivor";
+    /** Marks a screen that is already fading out. */
+    private static final String LEAVING = "leaving";
+
+    /** True once a screen has started fading out for good. */
+    public static boolean isLeaving(javafx.scene.Node screen) {
+        return Boolean.TRUE.equals(screen.getProperties().get(LEAVING));
+    }
+    /** Whether the long ultimate videos play. Players who have seen them can switch them off in Settings. */
+    private static boolean ultCutscenesOn = true;
+
+    /** A saved volume outside 0..1 (a hand-edited or damaged value) must not break the volume bars. */
+    private static double clamp01(double value) {
+        return Double.isNaN(value) ? 0 : Math.max(0, Math.min(1, value));
+    }
+
+    private String currentBGMPath;
+    private boolean startFullScreen;
+
+    /** Reads the volumes the player saved last time (nothing happens if none were saved). */
+    private void loadSettings() {
+        try {
+            java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userRoot().node(PREFS_NODE);
+            masterVolume = clamp01(prefs.getDouble("master", masterVolume));
+            musicVolume = clamp01(prefs.getDouble("music", musicVolume));
+            sfxVolume = clamp01(prefs.getDouble("sfx", sfxVolume));
+            ultCutscenesOn = prefs.getBoolean("ultvideos", ultCutscenesOn);
+            startFullScreen = prefs.getBoolean("fullscreen", false);
+        } catch (Exception e) {
+            System.out.println("Could not read saved settings: " + e.getMessage());
+        }
+    }
+
+    /** Remembers the volumes for the next time the game starts. Called by the settings screen. */
+    public void saveSettings() {
+        try {
+            java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userRoot().node(PREFS_NODE);
+            prefs.putDouble("master", masterVolume);
+            prefs.putDouble("music", musicVolume);
+            prefs.putDouble("sfx", sfxVolume);
+            prefs.putBoolean("ultvideos", ultCutscenesOn);
+            prefs.putBoolean("fullscreen", primaryStage.isFullScreen());
+            prefs.flush();
+        } catch (Exception e) {
+            System.out.println("Could not save settings: " + e.getMessage());
+        }
+    }
+
     public static double getMasterVolume() { return masterVolume; }
+
+    public static boolean isUltCutscenesOn() { return ultCutscenesOn; }
+
+    public static void setUltCutscenesOn(boolean on) { ultCutscenesOn = on; }
 
     /**
      * Returns the current music volume value.
@@ -129,7 +193,7 @@ public class SceneAndSoundManager {
         if (currentBGM != null) {
             // Only update immediately when not inside a cutscene fade
             if (bgmFadeTimeline == null || bgmFadeTimeline.getStatus() != javafx.animation.Animation.Status.RUNNING) {
-                currentBGM.setVolume(masterVolume * musicVolume);
+                currentBGM.setVolume(masterVolume * musicVolume * BGM_TRACK_GAIN);
             }
         }
     }
@@ -138,10 +202,18 @@ public class SceneAndSoundManager {
      * Plays a BGM track, stopping any previously playing track first.
      * The track loops indefinitely until stopped.
      *
-     * @param path Resource path to the audio file (e.g. {@code "/sound/menu_bgm.wav"}).
+     * @param path Resource path to the audio file (e.g. {@code "/sound/menu_bgm.mp3"}).
      */
     public void playBGM(String path) {
-        if (currentBGM != null) currentBGM.stop();
+        if (currentBGM != null && path.equals(currentBGMPath)
+                && currentBGM.getStatus() == javafx.scene.media.MediaPlayer.Status.PLAYING) {
+            return; // already on: the track carries on from where it is
+        }
+        currentBGMPath = path;
+        if (currentBGM != null) {
+            currentBGM.stop();
+            currentBGM.dispose(); // free the decoder; a new player is made for every track
+        }
         try {
             javafx.scene.media.Media media = new javafx.scene.media.Media(getClass().getResource(path).toExternalForm());
             currentBGM = new javafx.scene.media.MediaPlayer(media);
@@ -174,7 +246,7 @@ public class SceneAndSoundManager {
     public void fadeBGMToLow() {
         if (currentBGM != null) {
             if (bgmFadeTimeline != null) bgmFadeTimeline.stop();
-            double lowVol = masterVolume * musicVolume * 0.15; // fade to 15%
+            double lowVol = masterVolume * musicVolume * BGM_TRACK_GAIN * 0.15; // fade to 15%
             bgmFadeTimeline = new javafx.animation.Timeline(
                     new javafx.animation.KeyFrame(Duration.seconds(0.8),
                             new javafx.animation.KeyValue(currentBGM.volumeProperty(), lowVol)
@@ -191,7 +263,7 @@ public class SceneAndSoundManager {
     public void fadeBGMToNormal() {
         if (currentBGM != null) {
             if (bgmFadeTimeline != null) bgmFadeTimeline.stop();
-            double normalVol = masterVolume * musicVolume;
+            double normalVol = masterVolume * musicVolume * BGM_TRACK_GAIN;
             bgmFadeTimeline = new javafx.animation.Timeline(
                     new javafx.animation.KeyFrame(Duration.seconds(1.2),
                             new javafx.animation.KeyValue(currentBGM.volumeProperty(), normalVol)
@@ -205,10 +277,7 @@ public class SceneAndSoundManager {
      * Plays the character death sound effect.
      */
     public void playDeathSound() {
-        try {
-            javafx.scene.media.AudioClip deathSound = new javafx.scene.media.AudioClip(getClass().getResource("/sound/death.wav").toExternalForm());
-            deathSound.play(sfxVolume * masterVolume);
-        } catch (Exception e) {}
+        UI.Sfx.play(UI.Sfx.clip("/sound/death.wav"));
     }
 
     // ==========================================================
@@ -232,6 +301,16 @@ public class SceneAndSoundManager {
         SettingsMenu settings = new SettingsMenu(this, onBackAction);
         mainRoot.getChildren().add(settings.getRoot());
         fadeIn(settings.getRoot());
+    }
+
+    /**
+     * Displays the How to play page as an overlay.
+     * @param onBackAction Runnable executed when the player closes the page.
+     */
+    public void showHowToPlayScreen(Runnable onBackAction) {
+        HowToPlayMenu page = new HowToPlayMenu(this, onBackAction);
+        mainRoot.getChildren().add(page.getRoot());
+        fadeIn(page.getRoot());
     }
 
     /**
@@ -313,6 +392,10 @@ public class SceneAndSoundManager {
      * @param nextAction  Runnable executed after the fade completes (e.g. show next screen).
      */
     public void fadeOutAndSwitch(Pane currentPane, Runnable nextAction) {
+        // A second click on the same screen (during the 500 ms fade) must not build the next screen twice.
+        if (Boolean.TRUE.equals(currentPane.getProperties().get(LEAVING))) return;
+        currentPane.getProperties().put(LEAVING, Boolean.TRUE);
+        currentPane.setMouseTransparent(true);
         FadeTransition ft = new FadeTransition(Duration.millis(500), currentPane);
         ft.setFromValue(1.0); ft.setToValue(0.0);
         ft.setOnFinished(e -> {
@@ -338,12 +421,7 @@ public class SceneAndSoundManager {
      * @return A fully styled {@link Button} ready for use.
      */
     public Button createStyledButton(String text) {
-        Button btn = new Button(text);
-        btn.setStyle("-fx-font-size: 24px; -fx-padding: 10 60; -fx-background-color: rgba(0, 0, 0, 0.5); -fx-text-fill: white; -fx-border-color: white; -fx-border-radius: 5;");
-        // Hover effects
-        btn.setOnMouseEntered(e -> btn.setStyle("-fx-font-size: 24px; -fx-padding: 10 60; -fx-background-color: white; -fx-text-fill: black; -fx-border-color: white; -fx-border-radius: 5;"));
-        btn.setOnMouseExited(e -> btn.setStyle("-fx-font-size: 24px; -fx-padding: 10 60; -fx-background-color: rgba(0, 0, 0, 0.5); -fx-text-fill: white; -fx-border-color: white; -fx-border-radius: 5;"));
-        return btn;
+        return UI.Theme.button(text);
     }
 
     /**
@@ -351,7 +429,9 @@ public class SceneAndSoundManager {
      * @param scene The current {@link Scene} whose dimensions are used for scaling.
      */
     private void scaleRoot(Scene scene) {
-        mainRoot.setScaleX(scene.getWidth() / 1280.0);
-        mainRoot.setScaleY(scene.getHeight() / 720.0);
+        // one scale for both directions: the picture keeps its shape and gets black bars instead of stretching
+        double scale = Math.min(scene.getWidth() / 1280.0, scene.getHeight() / 720.0);
+        mainRoot.setScaleX(scale);
+        mainRoot.setScaleY(scale);
     }
 }

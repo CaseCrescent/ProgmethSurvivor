@@ -1,53 +1,53 @@
 package application;
 
+import UI.Theme;
 import javafx.scene.control.Button;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 
 /**
- * Game-over screen displayed at the end of a battle.
- * <p>
- * Shows the battle result (win or lose) and provides buttons to
- * restart the game or return to the main menu.
- * </p>
+ * The end-of-battle screen. A win and a loss look different so the result is clear at a glance.
+ *
+ * @author Purin Sukawas
+ * @version 1.1
  */
 public class GameOver {
     private VBox root;
 
     /**
-     * Constructs the game-over screen.
+     * Builds the screen.
      *
-     * @param sceneManager The scene manager used for screen transitions.
-     * @param resultText   The result message to display (e.g. {@code "YOU WIN"} or {@code "YOU LOSE"}).
+     * @param sceneManager the manager used to switch screens
+     * @param resultText   {@code "YOU WON!"} for a victory, anything else for a defeat
      */
     public GameOver(SceneAndSoundManager sceneManager, String resultText) {
+        boolean won = resultText.contains("WON");
+        Color accent = won ? Theme.GOLD : Theme.ENEMY;
+
         root = new VBox(30);
-        root.setStyle("-fx-alignment: center; -fx-background-color: rgba(0, 0, 0, 0.85);");
+        root.setStyle("-fx-alignment: center; -fx-background-color: rgba(0, 0, 0, " + UI.Theme.SCRIM_OVERLAY + ");");
 
-        Text title = new Text("BATTLE FINISHED");
-        title.setStyle("-fx-font-size: 60px; -fx-fill: white; -fx-font-weight: bold;");
+        Text title = Theme.text(won ? "VICTORY" : "DEFEAT", 80, accent);
+        title.setStyle("-fx-effect: dropshadow(gaussian, " + Theme.hex(accent) + ", 25, 0.3, 0, 0);");
 
-        Text result = new Text(resultText);
-        result.setStyle("-fx-font-size: 40px; -fx-fill: #f1c40f;");
+        Text result = Theme.text(won ? "The boss has fallen." : "Your team was wiped out.", 28, Theme.TEXT_DIM);
 
-        Button backToMenuBtn = sceneManager.createStyledButton("BACK TO MAIN MENU");
-        backToMenuBtn.setOnAction(e -> sceneManager.fadeOutAndSwitch(root, () -> {
-            sceneManager.clearCurrentGame();
-            sceneManager.showMainMenu();
-        }));
-
-        Button restartBtn = sceneManager.createStyledButton("PLAY AGAIN");
+        Button restartBtn = Theme.button("PLAY AGAIN");
         restartBtn.setOnAction(e -> sceneManager.fadeOutAndSwitch(root, () -> {
             sceneManager.clearCurrentGame();
             sceneManager.showDeployScreen();
         }));
 
+        Button backToMenuBtn = Theme.button("BACK TO MAIN MENU");
+        backToMenuBtn.setOnAction(e -> sceneManager.fadeOutAndSwitch(root, () -> {
+            sceneManager.clearCurrentGame();
+            sceneManager.showMainMenu();
+        }));
+
         root.getChildren().addAll(title, result, restartBtn, backToMenuBtn);
     }
 
-    /**
-     * Returns the root node of this screen.
-     * @return The {@link VBox} root of the game-over screen.
-     */
+    /** @return the root node of this screen */
     public VBox getRoot() { return root; }
 }

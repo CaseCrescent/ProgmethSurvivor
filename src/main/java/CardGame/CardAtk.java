@@ -1,6 +1,7 @@
 package CardGame;
 
 import character.Character;
+import character.CombatDice;
 import character.Operator;
 
 /**
@@ -16,6 +17,10 @@ import character.Operator;
  * @version 1.0
  */
 public class CardAtk extends Card implements Attackable {
+    /** A critical hit deals this many times the normal damage. */
+    public static final double CRIT_MULTIPLIER = 1.5;
+
+    private boolean critical;
     private int actualDamage;
     private final Operator operator;
 
@@ -43,7 +48,9 @@ public class CardAtk extends Card implements Attackable {
      */
     @Override
     public void attack(Character target){
-        actualDamage = Math.max(0, (this.getStrength() + operator.getStrength()) - target.getDefence());
+        int baseDamage = Math.max(0, (this.getStrength() + operator.getStrength()) - target.getDefence());
+        critical = baseDamage > 0 && CombatDice.roll(operator.getCritChance());
+        actualDamage = critical ? (int) Math.round(baseDamage * CRIT_MULTIPLIER) : baseDamage;
         target.setHp(target.getHp() - actualDamage);
         operator.setUltOrbs(operator.getUltOrbs() + 1);
         System.out.println("show current obs: " + operator.getUltOrbs());
@@ -57,5 +64,10 @@ public class CardAtk extends Card implements Attackable {
      */
     public int actualDamage(){
         return actualDamage;
+    }
+
+    /** True if the last attack was a critical hit. */
+    public boolean wasCritical() {
+        return critical;
     }
 }

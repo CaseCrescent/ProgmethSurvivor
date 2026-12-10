@@ -6,6 +6,7 @@ import CardGame.CardUlt;
 import UI.*;
 import application.SceneAndSoundManager;
 import character.Enemy;
+import character.GameRules;
 import character.Operator;
 import java.util.List;
 import javafx.application.Platform;
@@ -47,6 +48,14 @@ public class GameLogic {
 
     private static List<String> teamNames;
     private static Enemy enemy;
+    /** The boss's armour when the battle began, to show when an ultimate has lowered it. */
+    private static int bossBaseDefence;
+    /** A message that replaces the usual hint until the player does something else. */
+    private static String hintOverride;
+    /** The card the pointer is over, so its explanation can be shown while the player decides. */
+    private static CardUI hoveredCard;
+    /** Heroes whose full ultimate has already been pointed out with the card pop. */
+    private static final java.util.Set<Operator> announcedUlt = new java.util.HashSet<>();
     private static int actionsLeft;
     private static CharacterHpBar characterHpBar2;
     private static SceneAndSoundManager app;
@@ -71,6 +80,8 @@ public class GameLogic {
     private static boolean isGameEnded = false;
     /** Prevents rapid repeated inputs while an animation is in progress. */
     private static boolean isProcessing = false;
+    private static EnemyModel enemyModel;
+    private static final double GAME_OVER_DELAY_MS = 1500;
 
     /**
      * Initialises all game state and wires up event handlers.
@@ -98,11 +109,13 @@ public class GameLogic {
         GameLogic.teamNames        = teamNames;
         GameLogic.players          = players;
         GameLogic.enemy            = enemy;
+        GameLogic.bossBaseDefence  = enemy.getDefence();
         GameLogic.playerHpBars     = playerHpBars;
         GameLogic.characterHpBar2  = characterHpBar2;
         GameLogic.playerAnimates   = playerAnimates;
         GameLogic.turnIndicator    = turnIndicator;
         GameLogic.app              = app;
+        GameLogic.enemyModel       = enemyModel;
 
         GameLogic.atkCardUI   = atkCardUI;
         GameLogic.guardCardUI = guardCardUI;
@@ -110,10 +123,12 @@ public class GameLogic {
 
         currentAlivePlayers = players.size();
         isEnemyDead         = false;
+        announcedUlt.clear();
 
         // Reset state for a fresh battle
         isGameEnded    = false;
         isProcessing   = false;
+        hoveredCard    = null;
         selectedCardUI = null;
         currentState   = ActionState.PLAYER_SELECT_CHARACTER;
 
@@ -135,11 +150,140 @@ public class GameLogic {
      * If only one player is still alive, that character is selected automatically.
      * </p>
      */
+    // Each action below runs its original logic, then the HUD is refreshed from the new state.
     private static void startPlayerTurn() {
+        hintOverride = null;
+        startPlayerTurnCore();
+        refreshHud();
+    }
+
+    private static void selectCharacter(int index, CardUI atk, CardUI guard, CardUI ult) {
+        hintOverride = null;
+        selectCharacterCore(index, atk, guard, ult);
+        refreshHud();
+    }
+
+    private static void handleCardClick(CardUI cardUI) {
+        hintOverride = null;
+        handleCardClickCore(cardUI);
+        refreshHud();
+    }
+
+    private static void attackEnemy() {
+        hintOverride = null;
+        attackEnemyCore();
+        refreshHud();
+    }
+
+    private static void finishSingleAction() {
+        hintOverride = null;
+        finishSingleActionCore();
+        showStatuses(); // also when this was the last action and the boss is up next
+        refreshHud();
+    }
+
+    private static void announce(String text, javafx.scene.paint.Color color) {
+        if (Fx.layer() != null) Fx.banner(Fx.layer(), text, color);
+    }
+
+    /** Writes who is guarding and what is hurting the boss under the health bars, so the rules can be seen. */
+    static void showStatuses() {
+        if (players == null || enemy == null) return;
+        for (int i = 0; i < players.size(); i++) {
+            Operator op = players.get(i);
+            boolean alive = op.getHp() > 0;
+            int boost = op.getStrength() - GameRules.baseStats(teamNames.get(i)).strength();
+            playerHpBars.get(i).statusIcons().showHero(op.isGuard() && alive, op.getDfCard().getDefence(), alive ? boost : 0);
+        }
+        showBossStatus();
+    }
+
+    static void showBossStatus() {
+        if (enemy == null || characterHpBar2 == null) return;
+        characterHpBar2.statusIcons().showBoss(enemy.getDefence(), bossBaseDefence, enemy.getBleedTurns());
+    }
+
+    /** The boss falls at the blow that kills it, not when the whole animation has ended. */
+    static void bossFell() {
+        if (isEnemyDead || enemyModel == null || app == null) return;
+        isEnemyDead = true;
+        app.playDeathSound();
+        enemyModel.die(null);
+    }
+
+    /** The same for a hero, at the moment the strike lands. */
+    static void heroFell() {
+        if (app == null || currentAlivePlayers <= 0) return;
+        currentAlivePlayers--;
+        app.playDeathSound();
+    }
+
+    /** Brings the action markers, hint line, card looks and boss glow in line with the current state. */
+    private static void refreshHud() {
+        if (turnIndicator == null || enemyModel == null) return;
+        boolean playerPhase = currentState != ActionState.ENEMY_TURN && currentState != ActionState.GAME_OVER;
+        turnIndicator.setActions(playerPhase ? actionsLeft : 0);
+
+        String hint = "";
+        if (!isProcessing) {
+            // (a pending override is shown instead of the usual line)
+            if (currentState == ActionState.PLAYER_SELECT_CHARACTER) hint = "Select an operator";
+            else if (currentState == ActionState.PLAYER_SELECT_CARD) hint = "Choose a card";
+            else if (currentState == ActionState.PLAYER_SELECT_TARGET) hint = "Click the boss to attack";
+        }
+        String explanation = hoveredCard != null && !isProcessing ? describeCard(hoveredCard) : "";
+        turnIndicator.setHint(hintOverride != null && !isProcessing ? hintOverride : !explanation.isEmpty() ? explanation : hint);
+        // mid-action the rules are already ahead of the picture: the hit itself updates the symbols then
+        if (!isProcessing && currentState != ActionState.ENEMY_TURN) showStatuses();
+        enemyModel.setTargetable(!isProcessing && currentState == ActionState.PLAYER_SELECT_TARGET);
+
+        boolean canChoose = !isProcessing && activePlayer != null
+                && (currentState == ActionState.PLAYER_SELECT_CARD || currentState == ActionState.PLAYER_SELECT_TARGET);
+        boolean ultReady = canChoose && activePlayer.getUltOrbs() == GameRules.ORBS_FOR_ULTIMATE;
+        atkCardUI.setAvailable(canChoose);
+        guardCardUI.setAvailable(canChoose);
+        ultCardUI.setAvailable(ultReady);
+        ultCardUI.setReady(ultReady);
+        for (Operator op : players) {
+            if (op.getUltOrbs() < GameRules.ORBS_FOR_ULTIMATE) announcedUlt.remove(op);
+        }
+        if (ultReady && !announcedUlt.contains(activePlayer) && ultCardUI.popReady()) announcedUlt.add(activePlayer);
+        atkCardUI.setChosen(!isProcessing && currentState == ActionState.PLAYER_SELECT_TARGET && selectedCardUI == atkCardUI);
+    }
+
+    /** What a card would do for the chosen operator right now, from the live numbers. */
+    private static String describeCard(CardUI card) {
+        if (activePlayer == null) return "Select an operator to see what this card does";
+        int orbs = activePlayer.getUltOrbs();
+        if (card == atkCardUI) {
+            int damage = Math.max(0, activePlayer.getAtkCard().getStrength() + activePlayer.getStrength() - enemy.getDefence());
+            int crit = (int) Math.round(activePlayer.getCritChance() * 100);
+            return "Attack: " + damage + " damage, " + crit + "% chance of x" + CardAtk.CRIT_MULTIPLIER + orbGain(orbs);
+        }
+        if (card == guardCardUI) {
+            int bonus = activePlayer.getDfCard().getDefence();
+            return activePlayer.isGuard()
+                    ? "Guard: already up (+" + bonus + " DEF until the boss hits you)" + orbGain(orbs)
+                    : "Guard: +" + bonus + " DEF until the boss hits you" + orbGain(orbs);
+        }
+        String name = teamNames.get(players.indexOf(activePlayer));
+        return "Ultimate: " + GameRules.ultimateSummary(name) + " (needs " + GameRules.ORBS_FOR_ULTIMATE + " orbs, you have " + orbs + ")";
+    }
+
+    /** ", +1 orb", or a note that the orbs are already full (the count stops at the cap, so promising +1 would be wrong). */
+    private static String orbGain(int orbs) {
+        return orbs >= GameRules.ORBS_FOR_ULTIMATE ? ", orbs already full" : ", +1 orb";
+    }
+
+    private static void startPlayerTurnCore() {
         if (currentState == ActionState.GAME_OVER) return;
 
-        actionsLeft  = 2; // 2 actions per player turn
+        actionsLeft  = GameRules.ACTIONS_PER_TURN;
         turnIndicator.updateTurn(0);
+        announce("YOUR TURN", Theme.GOLD);
+        atkCardUI.dealIn(0);
+        guardCardUI.dealIn(60);
+        ultCardUI.dealIn(120);
         isProcessing = false; // unlock input
 
         // Find all living player indices
@@ -174,7 +318,7 @@ public class GameLogic {
      * @param guard The defense card UI to update.
      * @param ult   The ultimate card UI to update.
      */
-    private static void selectCharacter(int index, CardUI atk, CardUI guard, CardUI ult) {
+    private static void selectCharacterCore(int index, CardUI atk, CardUI guard, CardUI ult) {
         if (currentState == ActionState.GAME_OVER || isProcessing) return;
 
         if ((currentState == ActionState.PLAYER_SELECT_CHARACTER || currentState == ActionState.PLAYER_SELECT_CARD) && players.get(index).getHp() > 0) {
@@ -206,6 +350,12 @@ public class GameLogic {
      * @param ultUI   Ultimate card UI.
      */
     private static void setupCardInteraction(CardUI atkUI, CardUI guardUI, CardUI ultUI) {
+        for (CardUI ui : new CardUI[]{atkUI, guardUI, ultUI}) {
+            ui.setHoverListener(inside -> {
+                hoveredCard = inside ? ui : (hoveredCard == ui ? null : hoveredCard);
+                refreshHud();
+            });
+        }
         atkUI.setOnMouseClicked(e -> handleCardClick(atkUI));
         guardUI.setOnMouseClicked(e -> handleCardClick(guardUI));
         ultUI.setOnMouseClicked(e -> handleCardClick(ultUI));
@@ -220,7 +370,12 @@ public class GameLogic {
      *
      * @param cardUI The card UI that was clicked.
      */
-    private static void handleCardClick(CardUI cardUI) {
+    private static void handleCardClickCore(CardUI cardUI) {
+        if (currentState == ActionState.PLAYER_SELECT_TARGET && !isProcessing) {
+            // the player changed their mind: go back to choosing a card
+            currentState = ActionState.PLAYER_SELECT_CARD;
+            selectedCardUI = null;
+        }
         if (currentState != ActionState.PLAYER_SELECT_CARD || isProcessing) return;
 
         var logicalCard = cardUI.getLogicalCard();
@@ -231,24 +386,27 @@ public class GameLogic {
 
         } else if (logicalCard instanceof CardDf) {
             isProcessing = true;
+            cardUI.playUsed();
             activePlayer.guard();
             activeHpBar.updateOrbs(activePlayer.getUltOrbs());
-            activeAnimate.guard();
-            finishSingleAction();
+            activeAnimate.guard(GameLogic::finishSingleAction);
 
         } else if (logicalCard instanceof CardUlt) {
-            if (activePlayer.getUltOrbs() == 3) {
+            if (activePlayer.getUltOrbs() == GameRules.ORBS_FOR_ULTIMATE) {
                 isProcessing = true;
+                cardUI.playUsed();
                 String opName = teamNames.get(players.indexOf(activePlayer));
                 // Play cutscene before applying the skill
                 app.playUltimateCutscene(opName, () -> {
-                    SkillManager.castUltimate(opName, activePlayer, enemy, activeHpBar, characterHpBar2, activeAnimate);
+                    SkillManager.castUltimate(opName, activePlayer, enemy, activeHpBar, characterHpBar2,
+                            activeAnimate, enemyModel, GameLogic::finishSingleAction);
                     activePlayer.setUltOrbs(0);
                     activeHpBar.updateOrbs(0);
-                    finishSingleAction();
                 });
             } else {
+                cardUI.refuse();
                 System.out.println("Not enough Ult Orbs!");
+                hintOverride = "Ultimate needs " + GameRules.ORBS_FOR_ULTIMATE + " orbs (you have " + activePlayer.getUltOrbs() + ")";
             }
         }
     }
@@ -261,16 +419,17 @@ public class GameLogic {
      * {@link CardAtk#actualDamage()} returns the freshly calculated value.
      * </p>
      */
-    private static void attackEnemy() {
+    private static void attackEnemyCore() {
         if (currentState == ActionState.PLAYER_SELECT_TARGET && selectedCardUI != null && !isProcessing) {
             if (selectedCardUI.getLogicalCard() instanceof CardAtk) {
                 isProcessing = true;
-                // Call attack() first so actualDamage() reflects this round's value
+                selectedCardUI.playUsed();
+                int enemyHpBefore = enemy.getHp();
                 activePlayer.attack();
-                int damage = ((CardAtk) activePlayer.getAtkCard()).actualDamage();
+                boolean critical = ((CardAtk) activePlayer.getAtkCard()).wasCritical();
                 activeHpBar.updateOrbs(activePlayer.getUltOrbs());
-                SkillManager.castAttack(activePlayer, enemy, damage, characterHpBar2, activeAnimate);
-                finishSingleAction();
+                SkillManager.castAttack(enemy, enemyHpBefore, characterHpBar2, activeAnimate, enemyModel, critical,
+                        GameLogic::finishSingleAction);
             }
         }
     }
@@ -279,7 +438,7 @@ public class GameLogic {
      * Finalises one action, decrements the remaining action count, and either
      * continues the player's turn or hands control to the enemy.
      */
-    private static void finishSingleAction() {
+    private static void finishSingleActionCore() {
         selectedCardUI = null;
         checkEndGame();
 
@@ -289,8 +448,12 @@ public class GameLogic {
                 // No actions remaining — start the enemy's turn
                 currentState = ActionState.ENEMY_TURN;
                 turnIndicator.updateTurn(1);
+                announce("ENEMY TURN", Theme.ENEMY);
+                atkCardUI.sink();
+                guardCardUI.sink();
+                ultCardUI.sink();
 
-                EnemyAI.executeEnemyTurn(enemy, characterHpBar2, players, playerHpBars, turnIndicator, () -> {
+                EnemyAI.executeEnemyTurn(enemy, characterHpBar2, enemyModel, players, playerHpBars, playerAnimates, () -> {
                     checkEndGame();
                     if (currentState != ActionState.GAME_OVER) startPlayerTurn();
                 });
@@ -316,7 +479,7 @@ public class GameLogic {
             if (players.get(i).getHp() > 0) {
                 aliveCount++;
             } else {
-                playerAnimates.get(i).setOpacity(0.3); // dim defeated characters
+                playerAnimates.get(i).defeat(); // fall grey and faint
             }
         }
 
@@ -334,19 +497,14 @@ public class GameLogic {
         if (aliveCount == 0 && currentState != ActionState.GAME_OVER) {
             currentState = ActionState.GAME_OVER;
             isGameEnded  = true;
-            new Thread(() -> {
-                try { Thread.sleep(1500); } catch (Exception e) {}
-                Platform.runLater(() -> app.showGameOver("YOU LOSE!"));
-            }).start();
+            Director.after(GAME_OVER_DELAY_MS, () -> app.showGameOver("YOU LOSE!"));
         }
         // Win condition: enemy defeated
         else if (enemy.getHp() <= 0 && currentState != ActionState.GAME_OVER) {
             currentState = ActionState.GAME_OVER;
             isGameEnded  = true;
-            new Thread(() -> {
-                try { Thread.sleep(1500); } catch (Exception e) {}
-                Platform.runLater(() -> app.showGameOver("YOU WON!"));
-            }).start();
+            enemyModel.die(null);
+            Director.after(GAME_OVER_DELAY_MS, () -> app.showGameOver("YOU WON!"));
         }
     }
 }

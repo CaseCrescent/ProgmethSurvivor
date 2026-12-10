@@ -1,5 +1,6 @@
 package CardGame;
 
+import character.GameRules;
 import character.Operator;
 
 /**
@@ -43,7 +44,7 @@ public class CardUlt extends Card implements Attackable {
      */
     @Override
     public void attack(character.Character c) {
-        if(operator.getUltOrbs() == 3) {
+        if(operator.getUltOrbs() == GameRules.ORBS_FOR_ULTIMATE) {
             System.out.println("Ult is using");
             operator.setStrength(operator.getStrength() + this.getStrength());
             operator.setHp(operator.getHp() + this.getStrength() + this.getDefence());

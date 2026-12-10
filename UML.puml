@@ -1,69 +1,92 @@
 @startuml
-class CardGame.CardDf {
-- Operator operator
-+ <<Create>> CardDf(int,int,Operator)
-+ void guard()
+set separator none
+hide empty members
+skinparam classAttributeIconSize 0
+
+class application.CutsceneControls {
+- {static} double INTRO_LOAD_LIMIT_SECONDS
+- {static} double ULT_LOAD_LIMIT_SECONDS
+- {static} MediaPlayer mediaPlayer
+- {static} EventHandler<KeyEvent> skipKeys
+- {static} Scene skipKeysScene
+- <<Create>> CutsceneControls()
++ {static} void showIntroCutscene(SceneAndSoundManager, List<String>)
+- {static} void installSkipKeys(SceneAndSoundManager, Runnable)
+- {static} void removeSkipKeys()
+- {static} void handleCleanup(SceneAndSoundManager, StackPane, List<String>)
++ {static} void playUltimateCutscene(SceneAndSoundManager, String, Runnable)
 }
 
-
-class UI.JotaroAnimate {
-- AudioClip attackSound
-- AudioClip defenseSound
-- AudioClip UltimateSound
-- AudioClip standappearsound
-- Thread animationThread
-- StandAnimate stand
-- Thread idleThread
-- boolean idleRunning
-- Image[] frames
-+ <<Create>> JotaroAnimate()
-+ void setStand(StandAnimate)
-- void startIdleAnimation()
-+ void attack()
-+ void guard()
-+ void ult()
+class application.DeployMenu {
+- {static} int MAX_TEAM
+- {static} String SLOT_BASE
+- {static} String SLOT_IDLE
+- {static} String SLOT_PICKED
+- StackPane root
+- List<String> selectedTeam
+- List<Text> orderBadges
+- List<String> slotNames
+- Text countText
+- Button deployBtn
++ <<Create>> DeployMenu(SceneAndSoundManager)
+- {static} String stats(String)
+- VBox createCharacterSlot(String, String, String, String)
+- void toggle(String, VBox)
+- void refresh()
++ StackPane getRoot()
 }
-
 
 class application.GameOver {
 - VBox root
-+ <<Create>> GameOver(SceneAndSoundManager,String)
++ <<Create>> GameOver(SceneAndSoundManager, String)
 + VBox getRoot()
 }
 
-
-class character.Operator {
-- CardAtk atkCard
-- CardDf dfCard
-- CardUlt Ult
-- Enemy target
-- int ultOrbs
-- boolean isGuard
-- int initDef
-+ <<Create>> Operator(int,int,int,int)
-+ void attack()
-+ void guard()
-+ void ult()
-+ void setTarget(Enemy)
-+ void setAll(Card,Card,Card)
-+ Card getAtkCard()
-+ Card getDfCard()
-+ Card getUlt()
-+ void setUltOrbs(int)
-+ int getUltOrbs()
-+ void setIsGuard(boolean)
-+ boolean isGuard()
+class application.Gameplay {
+- {static} double GROUND_Y
+- {static} double HERO_HEIGHT
+- {static} double FORMATION_CENTRE
+- {static} double SPACING
+- {static} double HP_BAR_SCALE
+- StackPane root
+- MediaPlayer bgmPlayer
+- StackPane pauseOverlay
+- VBox pauseBox
+- VBox confirmBox
+- SceneAndSoundManager sceneManager
++ <<Create>> Gameplay(SceneAndSoundManager, List<String>)
+- {static} Operator newOperator(String)
+- void pause()
+- void resume()
+- void showPauseChoices()
+- StackPane createPauseMenu()
++ StackPane getRoot()
 }
 
-
-interface CardGame.Attackable {
-+ void attack(Character)
+class application.HowToPlayMenu {
+- {static} double TEXT_WIDTH
+- StackPane root
++ <<Create>> HowToPlayMenu(SceneAndSoundManager, Runnable)
+- TextFlow row(String, String)
++ StackPane getRoot()
 }
 
-class GameLogic.SkillManager {
-- <<Create>> SkillManager()
-+ {static} void castUltimate(String,Operator,Enemy,CharacterHpBar,CharacterHpBar,XAnimate)
-+ {static} void castAttack(Operator,Enemy,int,CharacterHpBar,XAnimate)
+class application.Launcher {
+- <<Create>> Launcher()
++ {static} void main(String[])
+}
+
+class application.Main {
++ <<Create>> Main()
++ void start(Stage)
++ {static} void main(String[])
+}
+
+class application.MainMenu {
+- StackPane root
+- MediaPlayer bgmPlayer
++ <<Create>> MainMenu(SceneAndSoundManager)
++ StackPane getRoot()
 }
 
 class application.SceneAndSoundManager {
@@ -73,11 +96,23 @@ class application.SceneAndSoundManager {
 - {static} double masterVolume
 - {static} double musicVolume
 - {static} double sfxVolume
-- javafx.scene.media.MediaPlayer currentBGM
+- {static} double BGM_TRACK_GAIN
+- MediaPlayer currentBGM
 - Gameplay currentGame
-- javafx.animation.Timeline bgmFadeTimeline
+- Timeline bgmFadeTimeline
+- {static} String PREFS_NODE
+- {static} String LEAVING
+- {static} boolean ultCutscenesOn
+- String currentBGMPath
+- boolean startFullScreen
 + <<Create>> SceneAndSoundManager(Stage)
++ {static} boolean isLeaving(Node)
+- {static} double clamp01(double)
+- void loadSettings()
++ void saveSettings()
 + {static} double getMasterVolume()
++ {static} boolean isUltCutscenesOn()
++ {static} void setUltCutscenesOn(boolean)
 + {static} double getMusicVolume()
 + {static} double getSfxVolume()
 + void setMasterVolume(double)
@@ -92,55 +127,79 @@ class application.SceneAndSoundManager {
 + void playDeathSound()
 + void showMainMenu()
 + void showSettingsScreen(Runnable)
++ void showHowToPlayScreen(Runnable)
 + void showDeployScreen()
 + void showLoadingAndCutscene(List<String>)
-+ void playUltimateCutscene(String,Runnable)
++ void playUltimateCutscene(String, Runnable)
 + void startGame(List<String>)
 + void showGameOver(String)
 + Stage getPrimaryStage()
 + StackPane getMainRoot()
 + void fadeIn(Pane)
-+ void fadeOutAndSwitch(Pane,Runnable)
++ void fadeOutAndSwitch(Pane, Runnable)
 + void clearCurrentGame()
 + Button createStyledButton(String)
 - void scaleRoot(Scene)
 }
 
-
-class UI.NoctisAnimate {
-- AudioClip attackSound
-- AudioClip defenseSound
-- AudioClip UltimateSound
-- Thread animationThread
-- Image[] frames
-- Image[] dashFrames
-+ <<Create>> NoctisAnimate()
-+ void attack()
-+ void guard()
-+ void ult()
-}
-
-
-interface CardGame.Guardable {
-+ void guard()
-}
-
 class application.SettingsMenu {
+- {static} double VOLUME_BAR_WIDTH
 - StackPane root
-+ <<Create>> SettingsMenu(SceneAndSoundManager,Runnable)
-- HBox createVolumeRow(String,double,java.util.function.Consumer<Double>)
++ <<Create>> SettingsMenu(SceneAndSoundManager, Runnable)
+- HBox createVolumeRow(String, double, Consumer<Double>)
 - Button createArrowBtn(String)
 - HBox createFullscreenRow(SceneAndSoundManager)
+- HBox createToggleRow(String, BooleanSupplier, Consumer<Boolean>, String, String)
 + StackPane getRoot()
 }
 
+interface CardGame.Attackable {
++ {abstract} void attack(Character)
+}
+
+abstract class CardGame.Card {
+- int strength
+- int defence
++ <<Create>> CardGame.Card(int, int)
++ int getStrength()
++ void setStrength(int)
++ int getDefence()
++ void setDefence(int)
+}
+
+class CardGame.CardAtk {
++ {static} double CRIT_MULTIPLIER
+- boolean critical
+- int actualDamage
+- Operator operator
++ <<Create>> CardGame.CardAtk(int, int, Operator)
++ void attack(Character)
++ int actualDamage()
++ boolean wasCritical()
+}
+
+class CardGame.CardDf {
+- Operator operator
++ <<Create>> CardGame.CardDf(int, int, Operator)
++ void guard()
+}
+
+class CardGame.CardUlt {
+- Operator operator
++ <<Create>> CardGame.CardUlt(int, int, Operator)
++ void attack(Character)
+}
+
+interface CardGame.Guardable {
++ {abstract} void guard()
+}
 
 abstract class character.Character {
 - int hp
 - int maxHp
 - int strength
 # int defence
-+ <<Create>> Character(int,int,int,int)
++ <<Create>> Character(int, int, int, int)
 + int getHp()
 + void setHp(int)
 + int getMaxHp()
@@ -151,58 +210,244 @@ abstract class character.Character {
 + void setDefence(int)
 }
 
+class character.CombatDice {
+- {static} Random random
+- <<Create>> CombatDice()
++ {static} void seed(long)
++ {static} int pick(int)
++ {static} boolean roll(double)
+}
 
-class UI.StandAnimate {
-- Image[] idleFrames
-- boolean running
-- boolean isActionRunning
-- AudioClip attackSound
-- AudioClip UltimateSound
-+ <<Create>> StandAnimate()
-- void startIdleAnimation()
-+ void setPosition(double,double)
+class character.CombatProfile.Luck {
+- double crit
+- double dodge
++ <<Create>> CombatProfile.Luck(double, double)
++ String toString()
++ int hashCode()
++ boolean equals(Object)
++ double crit()
++ double dodge()
+}
+
+class character.CombatProfile {
+- {static} CombatProfile.Luck NOCTIS
+- {static} CombatProfile.Luck X
+- {static} CombatProfile.Luck JOTARO
++ {static} double BOSS_CRIT_CHANCE
+- <<Create>> CombatProfile()
++ {static} CombatProfile.Luck of(String)
++ {static} void apply(String, Operator)
+}
+
+class character.Enemy {
+- int bleedTurns
++ <<Create>> Enemy(int, int, int, int)
++ int getBleedTurns()
++ void setBleedTurns(int)
++ void setDefence(int)
+}
+
+class character.GameRules.Stats {
+- int hp
+- int strength
+- int defence
++ <<Create>> GameRules.Stats(int, int, int)
++ String line()
++ String toString()
++ int hashCode()
++ boolean equals(Object)
++ int hp()
++ int strength()
++ int defence()
+}
+
+class character.GameRules {
++ {static} int ORBS_FOR_ULTIMATE
++ {static} int ACTIONS_PER_TURN
++ {static} int ATTACK_CARD_POWER
++ {static} int GUARD_DEF_BONUS
++ {static} int NOCTIS_ULT_DAMAGE
++ {static} int NOCTIS_DEF_BREAK
++ {static} int NOCTIS_BLEED_TURNS
++ {static} int JOTARO_ULT_DAMAGE
++ {static} int X_ULT_BOOST
++ {static} String STAT_LEGEND
++ {static} int BLEED_DAMAGE_PER_TURN
+- <<Create>> GameRules()
++ {static} GameRules.Stats baseStats(String)
++ {static} String[][] howToPlay()
++ {static} String ultimateSummary(String)
+}
+
+class character.Operator {
+- CardGame.CardAtk atkCard
+- CardGame.CardDf dfCard
+- CardGame.CardUlt Ult
+- Enemy target
+- int ultOrbs
+- boolean isGuard
+- int initDef
+- double critChance
+- double dodgeChance
++ <<Create>> Operator(int, int, int, int)
 + void attack()
 + void guard()
 + void ult()
-- void setStandSize(int)
++ void setTarget(Enemy)
++ void setAll(CardGame.Card, CardGame.Card, CardGame.Card)
++ CardGame.Card getAtkCard()
++ CardGame.Card getDfCard()
++ CardGame.Card getUlt()
++ void setUltOrbs(int)
++ int getUltOrbs()
++ void setIsGuard(boolean)
++ boolean isGuard()
++ double getCritChance()
++ void setCritChance(double)
++ double getDodgeChance()
++ void setDodgeChance(double)
 }
 
-
-class application.Main {
-+ <<Create>> Main()
-+ void start(Stage)
-+ {static} void main(String[])
+class GameLogic.EnemyAI {
+- {static} double THINK_MS
+- {static} double BLEED_VIEW_MS
+- {static} double AFTER_ATTACK_MS
+- {static} double LUNGE_DISTANCE
+- {static} double HERO_RISE
+- {static} int STEP_ASIDE_MS
+- {static} Color BLEED_COLOR
+- {static} int STRIKE_MS
+- {static} String HIT_SOUND
+- {static} String BLOCK_SOUND
+- <<Create>> GameLogic.EnemyAI()
++ {static} void executeEnemyTurn(Enemy, UI.CharacterHpBar, UI.EnemyModel, List<Operator>, List<UI.CharacterHpBar>, List<UI.XAnimate>, Runnable)
+- {static} void attackIfAlive(Enemy, UI.EnemyModel, List<Operator>, List<UI.CharacterHpBar>, List<UI.XAnimate>, Runnable)
+- {static} void launchStrike(UI.EnemyModel, UI.XAnimate, boolean, Runnable)
+- {static} void soundOnArrival(String)
+- {static} void land(Operator, UI.CharacterHpBar, UI.XAnimate, int, boolean, boolean, boolean)
 }
 
-class application.Launcher {
-- <<Create>> Launcher()
-+ {static} void main(String[])
+enum GameLogic.GameLogic.ActionState {
++ {static} GameLogic.GameLogic.ActionState PLAYER_SELECT_CHARACTER
++ {static} GameLogic.GameLogic.ActionState PLAYER_SELECT_CARD
++ {static} GameLogic.GameLogic.ActionState PLAYER_SELECT_TARGET
++ {static} GameLogic.GameLogic.ActionState ENEMY_TURN
++ {static} GameLogic.GameLogic.ActionState GAME_OVER
++ {static} GameLogic.GameLogic.ActionState[] values()
++ {static} GameLogic.GameLogic.ActionState valueOf(String)
+- <<Create>> GameLogic.GameLogic.ActionState()
+- {static} GameLogic.GameLogic.ActionState[] .values()
 }
 
-class application.MainMenu {
-- StackPane root
-- MediaPlayer bgmPlayer
-+ <<Create>> MainMenu(SceneAndSoundManager)
-- Button createMenuButton(String)
-+ StackPane getRoot()
+class GameLogic.GameLogic {
+- {static} GameLogic.GameLogic.ActionState currentState
+- {static} UI.CardUI selectedCardUI
+- {static} List<String> teamNames
+- {static} Enemy enemy
+- {static} int bossBaseDefence
+- {static} String hintOverride
+- {static} UI.CardUI hoveredCard
+- {static} Set<Operator> announcedUlt
+- {static} int actionsLeft
+- {static} UI.CharacterHpBar characterHpBar2
+- {static} SceneAndSoundManager app
+- {static} UI.TurnIndicator turnIndicator
+- {static} List<Operator> players
+- {static} List<UI.CharacterHpBar> playerHpBars
+- {static} List<UI.XAnimate> playerAnimates
+- {static} Operator activePlayer
+- {static} UI.XAnimate activeAnimate
+- {static} UI.CharacterHpBar activeHpBar
+- {static} UI.CardUI atkCardUI
+- {static} UI.CardUI guardCardUI
+- {static} UI.CardUI ultCardUI
+- {static} int currentAlivePlayers
+- {static} boolean isEnemyDead
+- {static} boolean isGameEnded
+- {static} boolean isProcessing
+- {static} UI.EnemyModel enemyModel
+- {static} double GAME_OVER_DELAY_MS
+- <<Create>> GameLogic.GameLogic()
++ {static} void init(List<String>, List<Operator>, Enemy, UI.CardUI, UI.CardUI, UI.CardUI, List<UI.CharacterHpBar>, UI.CharacterHpBar, List<UI.XAnimate>, UI.EnemyModel, UI.TurnIndicator, SceneAndSoundManager)
+- {static} void startPlayerTurn()
+- {static} void selectCharacter(int, UI.CardUI, UI.CardUI, UI.CardUI)
+- {static} void handleCardClick(UI.CardUI)
+- {static} void attackEnemy()
+- {static} void finishSingleAction()
+- {static} void announce(String, Color)
+~ {static} void showStatuses()
+~ {static} void showBossStatus()
+~ {static} void bossFell()
+~ {static} void heroFell()
+- {static} void refreshHud()
+- {static} String describeCard(UI.CardUI)
+- {static} String orbGain(int)
+- {static} void startPlayerTurnCore()
+- {static} void selectCharacterCore(int, UI.CardUI, UI.CardUI, UI.CardUI)
+- {static} void setupCardInteraction(UI.CardUI, UI.CardUI, UI.CardUI)
+- {static} void handleCardClickCore(UI.CardUI)
+- {static} void attackEnemyCore()
+- {static} void finishSingleActionCore()
+- {static} void checkEndGame()
 }
 
-
-class application.DeployMenu {
-- VBox root
-+ <<Create>> DeployMenu(SceneAndSoundManager)
-- VBox createCharacterSlot(String,String)
-- void setupCharacterSelection(VBox,String,List<String>,Button)
-+ VBox getRoot()
+class GameLogic.SkillManager {
+- {static} Color DAMAGE_COLOR
+- {static} Color HEAL_COLOR
+- {static} double BOSS_POP_RISE
+- <<Create>> GameLogic.SkillManager()
++ {static} void castUltimate(String, Operator, Enemy, UI.CharacterHpBar, UI.CharacterHpBar, UI.XAnimate, UI.EnemyModel, Runnable)
++ {static} void castAttack(Enemy, int, UI.CharacterHpBar, UI.XAnimate, UI.EnemyModel, boolean, Runnable)
+- {static} void landOnBoss(UI.CharacterHpBar, UI.EnemyModel, int, int, double, boolean)
+- {static} void popAboveBoss(UI.EnemyModel, String, Color, double, double)
+- {static} void popAboveHero(UI.XAnimate, String, Color, double)
 }
 
-
-class UI.EnemyModel {
-- ImageView charImageView
-+ <<Create>> EnemyModel(Enemy)
-+ void setPosition(double,double)
+class UI.CardUI {
+- ImageView imageView
+- CardGame.Card logicalCard
+- DropShadow hoverGlow
+- DropShadow readyGlow
+- DropShadow chosenGlow
+- ColorAdjust greyed
+- boolean available
+- boolean ready
+- boolean chosen
+- boolean hovered
+- Consumer<Boolean> hoverListener
+- {static} double HOVER_LIFT
+- {static} double HOVER_SCALE
+- {static} double HOVER_SCALE_UNUSABLE
+- {static} double CHOSEN_LIFT
+- {static} double CHOSEN_SCALE
+- {static} double SUNK_DROP
+- {static} double SUNK_SCALE
+- Timeline motion
+- boolean busy
+- boolean sunk
+- boolean popping
++ <<Create>> UI.CardUI(CardGame.Card, String)
+- double restLift()
+- double restScale()
+- void settle(double)
+- KeyFrame pose(double, double, double, Interpolator)
+- void run(Runnable, KeyFrame...)
++ void playUsed()
++ void dealIn(double)
++ void sink()
+- void doneBusy()
++ void refuse()
++ boolean isAvailable()
++ void setHoverListener(Consumer<Boolean>)
++ void setAvailable(boolean)
++ void setReady(boolean)
++ boolean popReady()
++ void setChosen(boolean)
+- void applyLook()
++ CardGame.Card getLogicalCard()
++ void setLogicalCard(CardGame.Card)
++ void setPosition(double, double)
 }
-
 
 class UI.CharacterHpBar {
 - Character character
@@ -212,167 +457,389 @@ class UI.CharacterHpBar {
 - Image barUI
 - Circle[] ultOrbs
 - Polygon activeArrow
-+ <<Create>> CharacterHpBar(Character)
+- Text valueText
+- UI.StatusIcons statusIcons
+- Text nameText
++ <<Create>> UI.CharacterHpBar(Character)
+- void refreshValueText()
++ UI.StatusIcons statusIcons()
++ void setLabel(String, Color)
 + void showActiveIndicator(boolean)
 + void takeDamage(double)
 + void updateBar()
++ void showHp(double, double)
 + void updateOrbs(int)
-+ void setPosition(double,double)
++ void setPosition(double, double)
 }
 
-
-class UI.CardUI {
-- ImageView imageView
-- Card logicalCard
-- DropShadow glowEffect
-+ <<Create>> CardUI(Card,String)
-+ Card getLogicalCard()
-+ void setLogicalCard(Card)
-+ void setPosition(double,double)
+class UI.Director {
+- {static} List<Animation> ACTIVE
+- {static} boolean paused
+- <<Create>> UI.Director()
++ {static} <T extends Animation> T play(T)
++ {static} void after(double, Runnable)
++ {static} void pauseAll()
++ {static} void resumeAll()
++ {static} boolean isPaused()
++ {static} void stopAll()
 }
 
+class UI.EnemyModel {
+- {static} double SIZE
+- {static} double HOME_FOOT_X
+- {static} double HOME_GROUND_Y
+- ImageView picture
+- double scale
+- int[] bounds
+- DropShadow dangerGlow
+- double left
+- double top
+- DropShadow targetGlow
+- Timeline targetPulse
+- boolean defeated
+- boolean targetable
+- ScaleTransition hoverGrow
++ <<Create>> UI.EnemyModel(Enemy)
++ void placeByFeet(double, double)
++ void setTargetable(boolean)
++ void setPosition(double, double)
++ double getFrontX()
++ double getHitX()
++ double getHitY()
++ double getTopY()
++ double getFootY()
++ {static} boolean isHeavyBlow(double)
++ void hitLight()
++ void hitCritical()
++ void hit()
++ void lunge(double, Runnable, Runnable)
++ void die(Runnable)
++ boolean isDefeated()
+}
+
+class UI.Fx {
+- {static} Pane layer
+- <<Create>> UI.Fx()
++ {static} void setLayer(Pane)
++ {static} Pane layer()
++ {static} void flash(Node, double)
++ {static} void shake(Node, double, double)
++ {static} void floatText(Pane, String, double, double, Color, double)
++ {static} void floatText(Pane, String, double, double, Color, double, double)
++ {static} void ring(Pane, double, double, Color, double, double)
++ {static} void streak(Pane, double, double, double, double, Color, double, Runnable)
++ {static} void banner(Pane, String, Color)
++ {static} Ellipse shadow(double, double, double)
+}
+
+class UI.Images {
+- {static} Map<String, Image> CACHE
+- {static} boolean preloading
+- {static} String[] SOUNDS
+- <<Create>> UI.Images()
++ {static} Image get(String)
+- {static} Image read(String)
++ {static} void preload()
+}
+
+class UI.JotaroAnimate {
+- {static} double STAND_OFFSET_X
+- Image[] idleFrames
+- Image[] attackFrames
+- Image[] ultFrames
+- AudioClip standAppearSound
+- UI.StandAnimate stand
+- Timeline idleLoop
+- boolean guarding
++ <<Create>> UI.JotaroAnimate()
++ void setStand(UI.StandAnimate)
++ void place(double, double)
+- void placeStand()
+- void startIdle()
+- void stopIdle()
+- Runnable finishWhenBothDone(Runnable)
++ void attack(UI.EnemyModel, Runnable, Runnable)
++ void guard(Runnable)
++ void ult(UI.EnemyModel, DoubleConsumer, Runnable)
++ void guardBroken()
++ double getStrikeX()
++ void dodge()
++ void defeat()
+}
+
+class UI.NoctisAnimate {
+- {static} double SWORD_OVERLAP
+- {static} double DASH_MS
+- {static} double SETTLE_MS
+- {static} double MIN_SETTLE_PX
+- Image[] frames
+- Image[] dashFrames
++ <<Create>> UI.NoctisAnimate()
+- double headOffset(Image)
+- void returnToIdle(UI.Sequence, Image)
+- double swordReach()
++ void attack(UI.EnemyModel, Runnable, Runnable)
++ void guard(Runnable)
++ void ult(UI.EnemyModel, DoubleConsumer, Runnable)
+}
+
+class UI.Sequence {
+- Timeline timeline
+- double cursor
++ <<Create>> UI.Sequence()
++ {static} UI.Sequence create()
++ UI.Sequence frame(ImageView, Image, double)
++ UI.Sequence run(Runnable)
++ UI.Sequence pause(double)
++ double time()
++ UI.Sequence tween(WritableValue<Number>, double, double, double, Interpolator)
++ UI.Sequence snap(WritableValue<Number>, double)
++ UI.Sequence cue(AudioClip)
+- void at(double, Runnable)
++ Timeline play(Runnable)
+}
+
+class UI.Sfx {
+- {static} Map<String, Double> GAIN
+- {static} Map<String, Double> HIT_MS
+- {static} Map<String, AudioClip> CLIPS
+- <<Create>> UI.Sfx()
++ {static} void play(AudioClip)
++ {static} void stopAll()
++ {static} double leadMillis(AudioClip)
++ {static} AudioClip clip(String)
+- {static} double gainOf(AudioClip)
+- {static} String nameOf(AudioClip)
+}
+
+class UI.SpriteMetrics {
+- {static} int ALPHA_CUTOFF
+- {static} Map<Image, int[]> CACHE
+- {static} Map<Image, Double> FEET_CACHE
+- {static} Map<Image, Double> HEAD_CACHE
+- <<Create>> UI.SpriteMetrics()
++ {static} int[] bounds(Image)
++ {static} int bottomGap(Image)
++ {static} int bodyHeight(Image)
++ {static} double feetCenterX(Image)
+- {static} double scanFeet(Image)
++ {static} double headCentreX(Image)
+- {static} double scanHead(Image)
+- {static} int[] scan(Image)
+}
+
+class UI.StandAnimate {
+- {static} double IDLE_SCALE
+- {static} double ATTACK_SCALE
+- {static} double ULT_SCALE
+- {static} double ULT_WINDUP_SCALE
+- {static} double IDLE_LIFT
+- {static} double PUNCH_OVERLAP
+- {static} int BARRAGE_ROUNDS
+- {static} double LIFT_MS
+- Image[] idleFrames
+- Image[] attackFrames
+- Image[] ultFrames
+- {static} String PUNCH_SOUND
+- AudioClip attackSound
+- AudioClip ultimateSound
+- double footX
+- double hostGround
+- double groundY
+- double scale
+- double gap
+- boolean pivotOnFeet
+- Timeline idleLoop
+- {static} double FRONT_DX
+- boolean guarding
++ <<Create>> UI.StandAnimate()
+- {static} Image load(String)
++ void place(double, double)
+- void enterIdlePose()
+- void enterPose(double, boolean, double, double)
+- void reanchor(Image)
+- void startIdle()
+- void stopIdle()
+- void backToIdle(boolean)
+- {static} void riseFromGround(UI.Sequence, UI.StandAnimate)
+- {static} void sfx(AudioClip)
+- Pane effects()
++ void attack(UI.EnemyModel, Runnable, Runnable)
++ boolean isGuarding()
++ double getFrontX()
++ void guard(Runnable)
++ void holdGuard()
++ void stepBack(double)
++ void absorbHit()
++ void slide(double)
++ void ult(UI.EnemyModel, DoubleConsumer, Runnable)
++ void vanish()
+}
+
+class UI.StatusIcons {
+- {static} String SHIELD
+- {static} String SHIELD_LEFT
+- {static} String SHIELD_RIGHT
+- {static} String CRACK
+- {static} String CRACK_SIDE
+- {static} String DROP
+- {static} String ARROW
+- {static} Color ARMOUR
+- {static} Color ARMOUR_BROKEN
+- {static} double SIZE
+- String shown
+- Node guardEntry
++ <<Create>> UI.StatusIcons(double)
++ void showHero(boolean, int, int)
++ void endGuard()
++ void showBoss(int, int, int)
+- boolean unchanged(String)
+- {static} Node armour(int, int)
+- {static} SVGPath shape(String, Color)
+- {static} SVGPath line(String)
+- Node add(Node, String, String)
+}
+
+class UI.Theme {
++ {static} Color GOLD
++ {static} Color PANEL
++ {static} Color ALLY
++ {static} Color ENEMY
++ {static} Color HP_HIGH
++ {static} Color HP_MID
++ {static} Color HP_LOW
++ {static} Color TEXT
++ {static} Color TEXT_DIM
++ {static} Color DAMAGE
++ {static} Color CRIT
++ {static} Color BLEED
++ {static} Color TRACK
++ {static} String BORDER_DIM_CSS
++ {static} String GOLD_CSS
++ {static} String PANEL_CSS
++ {static} double SCRIM_MENU
++ {static} double SCRIM_SCREEN
++ {static} double SCRIM_OVERLAY
++ {static} String FONT_FAMILY
+- {static} String BUTTON_BASE
+- {static} String BUTTON_NORMAL
+- {static} String BUTTON_HOVER
+- {static} String BUTTON_DISABLED
+- {static} Image arenaPicture
+- {static} double OUTLINE_RADIUS
+- <<Create>> UI.Theme()
++ {static} Pane arenaBackground()
++ {static} Color scrim(double)
+- {static} String pickFamily(String...)
++ {static} Font font(double, boolean)
++ {static} String hex(Color)
++ {static} Text text(String, double, Color)
++ {static} Text outlined(String, double, Color)
++ {static} Button button(String)
++ {static} Button smallButton(String)
+- {static} Button styledButton(String, int, String, double)
+}
+
+class UI.TurnIndicator {
+- {static} int ACTIONS_PER_TURN
+- Label turnLabel
+- Rectangle background
+- Circle[] pips
+- Text hint
++ <<Create>> UI.TurnIndicator()
++ void updateTurn(int)
++ void setActions(int)
++ void setHint(String)
++ void setPosition(double, double)
+}
 
 class UI.XAnimate {
 # AudioClip attackSound
 # AudioClip defenseSound
 # AudioClip UltimateSound
-# Thread animationThread
 - Image[] frames
-+ <<Create>> XAnimate()
-+ void attack()
-+ void guard()
-+ void ult()
-+ void setPosition(double,double)
+- Image idleFrame
+- double scale
+- double footX
+- double groundY
+- double pivotFraction
+- boolean pivotOnFeet
+- boolean defeated
+# {static} double DODGE_STEP
+- Ellipse guardAura
++ <<Create>> UI.XAnimate()
+# <<Create>> UI.XAnimate(boolean)
+# {static} Image load(String)
+# void setIdleFrame(Image)
+- void reanchor(Image)
++ void place(double, double)
++ void setScale(double)
++ void fitBodyHeight(double)
+# void setPivotFraction(double)
+# void setPivotOnFeet(boolean)
++ double getFootX()
++ double getGroundY()
++ double getScale()
++ double bodyHeightPx()
+# double reachLeft(Image)
++ double visibleCentreX()
+# Pane effects()
++ void hurt()
++ void hurtCritical()
++ void defeat()
++ boolean isDefeated()
++ double getStrikeX()
+# void raiseGuardAura()
+- void removeGuardAura(boolean)
++ void guardBroken()
++ void dodge()
+# {static} void sfx(AudioClip)
+# {static} Runnable joinAll(int, Runnable)
++ void attack(UI.EnemyModel, Runnable, Runnable)
++ void guard(Runnable)
++ void ult(UI.EnemyModel, DoubleConsumer, Runnable)
 }
 
-
-class UI.TurnIndicator {
-- Label turnLabel
-- Rectangle background
-+ <<Create>> TurnIndicator()
-+ void updateTurn(int)
-+ void setPosition(double,double)
-}
-
-
-class GameLogic.GameLogic {
-- {static} ActionState currentState
-- {static} CardUI selectedCardUI
-- {static} List<String> teamNames
-- {static} Enemy enemy
-- {static} int actionsLeft
-- {static} CharacterHpBar characterHpBar2
-- {static} SceneAndSoundManager app
-- {static} TurnIndicator turnIndicator
-- {static} List<Operator> players
-- {static} List<CharacterHpBar> playerHpBars
-- {static} List<XAnimate> playerAnimates
-- {static} Operator activePlayer
-- {static} XAnimate activeAnimate
-- {static} CharacterHpBar activeHpBar
-- {static} CardUI atkCardUI
-- {static} CardUI guardCardUI
-- {static} CardUI ultCardUI
-- {static} int currentAlivePlayers
-- {static} boolean isEnemyDead
-- {static} boolean isGameEnded
-- {static} boolean isProcessing
-- <<Create>> GameLogic()
-+ {static} void init(List<String>,List<Operator>,Enemy,CardUI,CardUI,CardUI,List<CharacterHpBar>,CharacterHpBar,List<XAnimate>,EnemyModel,TurnIndicator,SceneAndSoundManager)
-- {static} void startPlayerTurn()
-- {static} void selectCharacter(int,CardUI,CardUI,CardUI)
-- {static} void setupCardInteraction(CardUI,CardUI,CardUI)
-- {static} void handleCardClick(CardUI)
-- {static} void attackEnemy()
-- {static} void finishSingleAction()
-- {static} void checkEndGame()
-}
-
-
-enum GameLogic.ActionState {
-+  PLAYER_SELECT_CHARACTER
-+  PLAYER_SELECT_CARD
-+  PLAYER_SELECT_TARGET
-+  ENEMY_TURN
-+  GAME_OVER
-}
-
-class GameLogic.EnemyAI {
-- <<Create>> EnemyAI()
-+ {static} void executeEnemyTurn(Enemy,CharacterHpBar,List<Operator>,List<CharacterHpBar>,TurnIndicator,Runnable)
-}
-
-class character.Enemy {
-- int bleedTurns
-+ <<Create>> Enemy(int,int,int,int)
-+ int getBleedTurns()
-+ void setBleedTurns(int)
-+ void setDefence(int)
-}
-
-
-class application.Gameplay {
-- StackPane root
-- MediaPlayer bgmPlayer
-+ <<Create>> Gameplay(SceneAndSoundManager,List<String>)
-- StackPane createPauseMenu(SceneAndSoundManager)
-+ StackPane getRoot()
-}
-
-
-class application.CutsceneControls {
-- {static} MediaPlayer mediaPlayer
-- <<Create>> CutsceneControls()
-+ {static} void showIntroCutscene(SceneAndSoundManager,List<String>)
-- {static} void handleCleanup(SceneAndSoundManager,StackPane,List<String>)
-+ {static} void playUltimateCutscene(SceneAndSoundManager,String,Runnable)
-}
-
-
-class CardGame.CardUlt {
-- Operator operator
-+ <<Create>> CardUlt(int,int,Operator)
-+ void attack(character.Character)
-}
-
-
-abstract class CardGame.Card {
-- int strength
-- int defence
-+ <<Create>> Card(int,int)
-+ int getStrength()
-+ void setStrength(int)
-+ int getDefence()
-+ void setDefence(int)
-}
-
-
-class CardGame.CardAtk {
-- int actualDamage
-- Operator operator
-+ <<Create>> CardAtk(int,int,Operator)
-+ void attack(Character)
-+ int actualDamage()
-}
-
-
-
-
-CardGame.Guardable <|.. CardGame.CardDf
+javafx.application.Application <|-- application.Main
+CardGame.Card <|-- CardGame.CardAtk
+CardGame.Attackable <|.. CardGame.CardAtk
 CardGame.Card <|-- CardGame.CardDf
-UI.XAnimate <|-- UI.JotaroAnimate
+CardGame.Guardable <|.. CardGame.CardDf
+CardGame.Card <|-- CardGame.CardUlt
+CardGame.Attackable <|.. CardGame.CardUlt
+character.Character <|-- character.Enemy
 character.Character <|-- character.Operator
+javafx.scene.layout.StackPane <|-- UI.CardUI
+javafx.scene.layout.Pane <|-- UI.CharacterHpBar
+javafx.scene.layout.Pane <|-- UI.EnemyModel
+UI.XAnimate <|-- UI.JotaroAnimate
 UI.XAnimate <|-- UI.NoctisAnimate
 javafx.scene.image.ImageView <|-- UI.StandAnimate
-javafx.application.Application <|-- application.Main
-javafx.scene.layout.Pane <|-- UI.EnemyModel
-javafx.scene.layout.Pane <|-- UI.CharacterHpBar
-javafx.scene.layout.StackPane <|-- UI.CardUI
+javafx.scene.layout.HBox <|-- UI.StatusIcons
+javafx.scene.layout.VBox <|-- UI.TurnIndicator
 javafx.scene.image.ImageView <|-- UI.XAnimate
-javafx.scene.layout.StackPane <|-- UI.TurnIndicator
-character.Character <|-- character.Enemy
-CardGame.Attackable <|.. CardGame.CardUlt
-CardGame.Card <|-- CardGame.CardUlt
-CardGame.Attackable <|.. CardGame.CardAtk
-CardGame.Card <|-- CardGame.CardAtk
+
+CardGame.CardAtk --> character.Operator
+CardGame.CardDf --> character.Operator
+CardGame.CardUlt --> character.Operator
+GameLogic.GameLogic --> GameLogic.GameLogic.ActionState
+GameLogic.GameLogic --> UI.CardUI
+GameLogic.GameLogic --> UI.CharacterHpBar
+GameLogic.GameLogic --> UI.EnemyModel
+GameLogic.GameLogic --> UI.TurnIndicator
+GameLogic.GameLogic --> UI.XAnimate
+GameLogic.GameLogic --> application.SceneAndSoundManager
+GameLogic.GameLogic --> character.Enemy
+GameLogic.GameLogic --> character.Operator
+UI.CardUI --> CardGame.Card
+UI.CharacterHpBar --> UI.StatusIcons
+UI.CharacterHpBar --> character.Character
+UI.JotaroAnimate --> UI.StandAnimate
+application.Gameplay --> application.SceneAndSoundManager
+application.SceneAndSoundManager --> application.Gameplay
+character.CombatProfile --> character.CombatProfile.Luck
+character.Operator --> CardGame.CardAtk
+character.Operator --> CardGame.CardDf
+character.Operator --> CardGame.CardUlt
+character.Operator --> character.Enemy
 @enduml

@@ -1,94 +1,113 @@
 package GameLogic;
 
+import character.GameRules;
 import UI.CharacterHpBar;
+import UI.EnemyModel;
+import UI.Fx;
+import UI.Theme;
 import UI.XAnimate;
-import character.Operator;
 import character.Enemy;
+import character.Operator;
+import javafx.scene.layout.Pane;
+import javafx.scene.paint.Color;
 
 /**
- * Manages the execution of skill actions and combat calculations.
- * <p>
- * Handles damage calculation, special effects (armour reduction, bleed),
- * healing, and triggers the corresponding animation for each action.
- * </p>
+ * Applies the effect of ultimates and attacks to the fighters, then plays the matching animation.
+ * The rules change the fighters' numbers right away; the health bar and damage number only follow
+ * when the hit visibly lands.
  */
 public class SkillManager {
 
-    /** Private constructor — this is a static utility class and should not be instantiated. */
+    private static final Color DAMAGE_COLOR = UI.Theme.DAMAGE;
+    private static final Color HEAL_COLOR = Theme.HP_HIGH;
+
     private SkillManager() {}
 
     /**
-     * Executes the ultimate skill of the specified operator.
-     * <p>
-     * Skill effects by operator:
-     * <ul>
-     *   <li><b>King Noctis</b> — Reduces boss armour by 30, applies 3-turn bleed,
-     *       and deals 650 direct damage.</li>
-     *   <li><b>Kujo Jotaro</b> — Deals 550 direct damage.</li>
-     *   <li><b>X (default)</b> — Calls {@link Operator#ult()} to buff strength
-     *       and restore HP.</li>
-     * </ul>
-     * Always plays the operator's ultimate animation via {@link XAnimate#ult()}.
+     * Casts the ultimate of the active operator and plays its animation.
      *
-     * @param operatorName  Name of the operator using the ultimate skill.
-     * @param activePlayer  The player {@link Operator} performing the skill.
-     * @param enemy         The {@link Enemy} boss that may receive damage or debuffs.
-     * @param activeHpBar   The player's HP bar (updated if healing occurs).
-     * @param enemyHpBar    The enemy's HP bar (updated if damage is dealt).
-     * @param activeAnimate The player's animation component used to play the ultimate animation.
+     * @param onDone runs when the whole animation has finished
      */
     public static void castUltimate(String operatorName, Operator activePlayer, Enemy enemy,
-                                    CharacterHpBar activeHpBar, CharacterHpBar enemyHpBar, XAnimate activeAnimate) {
+                                    CharacterHpBar activeHpBar, CharacterHpBar enemyHpBar,
+                                    XAnimate activeAnimate, EnemyModel boss, Runnable onDone) {
+        int enemyBefore = enemy.getHp();
+        int selfBefore = activePlayer.getHp();
+        int strengthBefore = activePlayer.getStrength();
+        int armorBefore = enemy.getDefence();
 
         if (operatorName.equals("King Noctis")) {
-            // Reduce boss armour by 30 and apply 3-turn bleed
-            enemy.setDefence(Math.max(0, enemy.getDefence() - 30));
-            enemy.setBleedTurns(3);
-            int damage = 700;
-
-            // Clamp damage so the boss HP cannot go below 0
+            enemy.setDefence(Math.max(0, enemy.getDefence() - GameRules.NOCTIS_DEF_BREAK));
+            enemy.setBleedTurns(GameRules.NOCTIS_BLEED_TURNS);
+            int damage = GameRules.NOCTIS_ULT_DAMAGE;
             int actualDamage = Math.min(enemy.getHp(), damage);
             enemy.setHp(enemy.getHp() - actualDamage);
-            enemyHpBar.takeDamage(actualDamage);
             System.out.println("Noctis's Garuda ULT! Boss armor reduced & bleeding for 3 turns!");
-
         } else if (operatorName.equals("Kujo Jotaro")) {
-            // Heavy direct damage
-            int damage = 550;
+            int damage = GameRules.JOTARO_ULT_DAMAGE;
             int actualDamage = Math.min(enemy.getHp(), damage);
             enemy.setHp(enemy.getHp() - actualDamage);
-            enemyHpBar.takeDamage(actualDamage);
-
         } else {
-            // X (default): heal self via CardUlt logic
-            int before = activePlayer.getHp();
             activePlayer.ult(); // CardUlt handles strength buff and HP restore
-            int after  = activePlayer.getHp();
-            // Passing a negative value to takeDamage signals a HP increase in the UI
-            activeHpBar.takeDamage(before - after);
         }
 
-        // Play the ultimate animation
-        activeAnimate.ult();
+        int enemyAfter = enemy.getHp();
+        int selfAfter = activePlayer.getHp();
+        int strengthAfter = activePlayer.getStrength();
+        int armorAfter = enemy.getDefence();
+
+        activeAnimate.ult(boss, share -> {
+            if (enemyAfter != enemyBefore) landOnBoss(enemyHpBar, boss, enemyBefore, enemyAfter, share, false);
+            if (share < 1.0) return;
+            GameLogic.showStatuses();
+            if (selfAfter > selfBefore) {
+                activeHpBar.showHp(selfAfter, 500);
+                popAboveHero(activeAnimate, "+" + (selfAfter - selfBefore), HEAL_COLOR, 34);
+            }
+            if (strengthAfter > strengthBefore) popAboveHero(activeAnimate, "ATK UP", Theme.GOLD, 24);
+            if (armorAfter < armorBefore) popAboveBoss(boss, "DEF -" + (armorBefore - armorAfter), Theme.ENEMY, 22, 116);
+            if (enemy.getBleedTurns() > 0 && operatorName.equals("King Noctis")) popAboveBoss(boss, "BLEED", Theme.BLEED, 22, 142);
+        }, onDone);
     }
 
     /**
-     * Handles a normal attack: updates the enemy HP bar and plays the attack animation.
-     * <p>
-     * Note: The actual HP deduction and damage calculation are performed in
-     * {@code GameLogic#attackEnemy()} before this method is called.
-     * This method is responsible only for UI updates and animation.
-     * </p>
+     * Plays a normal attack. The hit lands (bar, number, boss reaction) when the animation reaches it.
      *
-     * @param activePlayer  The attacking {@link Operator} (used for context).
-     * @param enemy         The {@link Enemy} that was attacked.
-     * @param damage        The pre-calculated actual damage value to display.
-     * @param enemyHpBar    The enemy's HP bar to update.
-     * @param activeAnimate The player's animation component used to play the attack animation.
+     * @param enemyHpBefore the boss's health before the attack was applied by the rules
      */
-    public static void castAttack(Operator activePlayer, Enemy enemy, int damage, CharacterHpBar enemyHpBar, XAnimate activeAnimate) {
-        // HP deduction already occurred in GameLogic.attackEnemy(); only update UI here
-        enemyHpBar.takeDamage(damage);
-        activeAnimate.attack();
+    public static void castAttack(Enemy enemy, int enemyHpBefore, CharacterHpBar enemyHpBar,
+                                  XAnimate activeAnimate, EnemyModel boss, boolean critical, Runnable onDone) {
+        int enemyAfter = enemy.getHp();
+        activeAnimate.attack(boss, () -> landOnBoss(enemyHpBar, boss, enemyHpBefore, enemyAfter, 1.0, critical), onDone);
+    }
+
+    /** Moves the boss's health bar to where {@code share} of the damage has landed, and shows the hit. */
+    private static void landOnBoss(CharacterHpBar bar, EnemyModel boss, int before, int after, double share, boolean critical) {
+        double shown = before - (before - after) * share;
+        bar.showHp(shown, share < 1.0 ? 160 : 320);
+        boolean flash = EnemyModel.isHeavyBlow(share);
+        if (critical) boss.hitCritical(); else if (flash) boss.hit(); else boss.hitLight();
+        if (share < 1.0) return;
+        GameLogic.showBossStatus(); // armour and bleeding change on the blow that causes them
+        if (after <= 0) GameLogic.bossFell();
+        if (critical) {
+            popAboveBoss(boss, "CRITICAL", Theme.CRIT, 24, 40);
+            popAboveBoss(boss, "-" + (before - after), Theme.CRIT, 54, 84);
+        } else {
+            popAboveBoss(boss, "-" + (before - after), DAMAGE_COLOR, 40, 70);
+        }
+    }
+
+    /** Boss popups sit on the boss's body, below its health bar and status chips (which are above {@code getTopY()}), and rise only a little. */
+    private static final double BOSS_POP_RISE = 26;
+
+    private static void popAboveBoss(EnemyModel boss, String text, Color color, double size, double dy) {
+        if (Fx.layer() != null) Fx.floatText(Fx.layer(), text, boss.getHitX(), boss.getTopY() + dy, color, size, BOSS_POP_RISE);
+    }
+
+    private static void popAboveHero(XAnimate hero, String text, Color color, double size) {
+        if (Fx.layer() != null) {
+            Fx.floatText(Fx.layer(), text, hero.getFootX(), hero.getGroundY() - hero.bodyHeightPx() + 16, color, size, 26);
+        }
     }
 }

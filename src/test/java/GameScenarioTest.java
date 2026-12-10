@@ -42,11 +42,12 @@ class GameScenarioTest {
         assertEquals(3, enemy.getBleedTurns(), "Enemy ต้องจำค่าจำนวนเทิร์นเลือดไหลได้");
 
         // จำลอง Logic การลดเลือด (เหมือนใน EnemyAI)
-        int bleedDmg = 40;
+        int bleedDmg = character.GameRules.BLEED_DAMAGE_PER_TURN;
+        int expected = Math.max(0, enemy.getHp() - bleedDmg);
         enemy.setHp(enemy.getHp() - bleedDmg);
         enemy.setBleedTurns(enemy.getBleedTurns() - 1);
 
-        assertEquals(60, enemy.getHp(), "Enemy ต้องเสียเลือดจากสถานะ Bleed");
+        assertEquals(expected, enemy.getHp(), "Enemy ต้องเสียเลือดจากสถานะ Bleed");
         assertEquals(2, enemy.getBleedTurns(), "จำนวนเทิร์น Bleed ต้องลดลง");
     }
 

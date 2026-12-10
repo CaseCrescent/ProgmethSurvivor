@@ -1,244 +1,106 @@
 package UI;
 
-import application.SceneAndSoundManager;
-import javafx.application.Platform;
+import javafx.animation.Interpolator;
 import javafx.scene.image.Image;
+import java.util.function.DoubleConsumer;
 import javafx.scene.media.AudioClip;
-import javafx.animation.TranslateTransition;
-import javafx.util.Duration;
 
 /**
- * Sprite animation controller for the character King Noctis.
- * <p>
- * Features a three-phase Warp Strike attack animation that uses
- * {@link TranslateTransition} to physically move the sprite towards and
- * away from the enemy.
- * </p>
- * <p>Extends {@link XAnimate}.</p>
+ * King Noctis. Warp Strike: dashes to the boss, cuts, dashes back.
+ * How far he travels is worked out from where the boss really stands.
  */
 public class NoctisAnimate extends XAnimate {
-    private AudioClip attackSound;
-    private AudioClip defenseSound;
-    private AudioClip UltimateSound;
-    private Thread animationThread;
+    /** How far the blade tip goes into the boss. */
+    private static final double SWORD_OVERLAP = 14;
+    private static final double DASH_MS = 450;
+    /** Gentle slide that puts the last picture of a move over the idle one, so he does not jump back. */
+    private static final double SETTLE_MS = 110;
+    private static final double MIN_SETTLE_PX = 4;
 
-    /** Width used during idle/normal frames (set by Gameplay.java). */
-    private static final double IDLE_WIDTH  = 205;
-    /**
-     * Width used during guard/ult frames.
-     * These frame images have a wider canvas, so a larger fitWidth is needed
-     * to render the character at the same apparent size as attack frames.
-     * Adjust this value if the size still looks off.
-     */
-    private static final double ACTION_WIDTH = 269;
+    private final Image[] frames = new Image[22];
+    /** dash_0..8 then back_0..8. */
+    private final Image[] dashFrames = new Image[18];
 
-    private Image[] frames = {
-            new Image(getClass().getResourceAsStream("/Noctis/n_0.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_1.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_2.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_3.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_4.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_5.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_6.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_7.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_8.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_9.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_10.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_11.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_12.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_13.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_14.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_15.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_16.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_17.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_18.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_19.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_20.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/n_21.png"))
-    };
-
-    private Image[] dashFrames = {
-            new Image(getClass().getResourceAsStream("/Noctis/dash_0.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_1.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_2.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_3.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_4.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_5.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_6.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_7.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/dash_8.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_0.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_1.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_2.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_3.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_4.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_5.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_6.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_7.png")),
-            new Image(getClass().getResourceAsStream("/Noctis/back_8.png"))
-    };
-
-    /**
-     * Constructs the Noctis animation, sets the initial idle frame,
-     * and loads all SFX clips.
-     */
     public NoctisAnimate() {
-        super();
-        this.setImage(frames[0]);
-        this.setPreserveRatio(true);
-
+        super(false);
+        for (int i = 0; i < frames.length; i++) frames[i] = load("/Noctis/n_" + i + ".png");
+        for (int i = 0; i < 9; i++) {
+            dashFrames[i] = load("/Noctis/dash_" + i + ".png");
+            dashFrames[9 + i] = load("/Noctis/back_" + i + ".png");
+        }
+        setIdleFrame(frames[0]);
         try {
-            // Note: slash_sound and noculti_sound use uppercase .WAV extension
-            // must match exactly since JAR filesystem is case-sensitive
-            attackSound   = new AudioClip(getClass().getResource("/sound/slash_sound.WAV").toExternalForm());
-            defenseSound  = new AudioClip(getClass().getResource("/sound/block_sound.wav").toExternalForm());
-            UltimateSound = new AudioClip(getClass().getResource("/sound/noculti_sound.WAV").toExternalForm());
-        } catch (Exception e) {}
+            // slash_sound and noculti_sound use an uppercase .WAV extension: must match exactly inside the jar
+            attackSound = Sfx.clip("/sound/slash_sound.WAV");
+            defenseSound = Sfx.clip("/sound/block_sound.wav");
+            UltimateSound = Sfx.clip("/sound/noculti_sound.WAV");
+        } catch (Exception e) {
+            // a missing sound must never stop the game
+        }
     }
 
-    /**
-     * Expands the sprite to ACTION_WIDTH and shifts it left to compensate,
-     * so the character stays visually centred instead of sliding right.
-     */
-    private void expandToActionSize() {
-        double shift = (ACTION_WIDTH - IDLE_WIDTH) / 2.0;
-        this.setFitWidth(ACTION_WIDTH);
-        this.setTranslateX(this.getTranslateX() - shift);
+    /** Horizontal place of the head against the pivot (picture pixels). */
+    private double headOffset(Image image) {
+        return SpriteMetrics.headCentreX(image) - image.getWidth() * 0.5;
     }
 
-    /**
-     * Restores the sprite back to IDLE_WIDTH and reverses the position shift.
-     */
-    private void restoreIdleSize() {
-        double shift = (ACTION_WIDTH - IDLE_WIDTH) / 2.0;
-        this.setTranslateX(this.getTranslateX() + shift);
-        this.setFitWidth(IDLE_WIDTH);
+    /** Ends a move: slides the last picture so its head is over the idle head, then shows the idle picture. */
+    private void returnToIdle(Sequence s, Image last) {
+        double dx = (headOffset(frames[0]) - headOffset(last)) * getScale();
+        if (Math.abs(dx) >= MIN_SETTLE_PX) {
+            s.tween(translateXProperty(), 0, dx, SETTLE_MS, Interpolator.EASE_BOTH);
+            s.pause(SETTLE_MS + 1);
+        }
+        s.frame(this, frames[0], 0);
+        s.snap(translateXProperty(), 0); // home again, whatever the settle left behind
     }
 
-    /**
-     * Plays the Warp Strike attack animation in three phases:
-     * <ol>
-     *   <li><b>Dash Forward</b> — sprite translates toward the enemy.</li>
-     *   <li><b>Attack</b> — sword-swing frames play at the enemy's position.</li>
-     *   <li><b>Dash Back</b> — sprite translates back to its original position.</li>
-     * </ol>
-     * Runs on a daemon thread.
-     */
+    /** How far the blade reaches in front of his feet during the cut. */
+    private double swordReach() {
+        // only picture 3 has the blade in front; in the later ones the furthest pixel is his boot
+        return reachLeft(frames[3]);
+    }
+
     @Override
-    public void attack() {
-        double dashDistance = -460;
-        long dashSpeed  = 50;
-        long attackSpeed = 100;
-
-        animationThread = new Thread(() -> {
-            // Phase 1: Dash forward
-            Platform.runLater(() -> {
-                TranslateTransition moveForward = new TranslateTransition(Duration.millis(dashSpeed * 9), this);
-                moveForward.setByX(dashDistance);
-                moveForward.setInterpolator(javafx.animation.Interpolator.EASE_OUT);
-                moveForward.play();
-            });
-
-            for (int i = 0; i <= 8; i++) {
-                int index = i;
-                Platform.runLater(() -> this.setImage(dashFrames[index]));
-                try { Thread.sleep(dashSpeed); } catch (InterruptedException e) { return; }
+    public void attack(EnemyModel boss, Runnable onImpact, Runnable onDone) {
+        double dx = boss.getFrontX() - SWORD_OVERLAP + swordReach() - getFootX();
+        Sequence s = Sequence.create();
+        s.tween(translateXProperty(), getTranslateX(), dx, DASH_MS, Interpolator.EASE_OUT);
+        for (int i = 0; i <= 8; i++) s.frame(this, dashFrames[i], 50);
+        for (int i = 1; i <= 6; i++) {
+            if (i == 3) { // picture 3 is the one with the blade out in front: the hit, and the sound of it
+                s.cue(attackSound).run(onImpact);
             }
-
-            // Phase 2: Attack frames
-            for (int i = 1; i <= 6; i++) {
-                int index = i;
-                Platform.runLater(() -> this.setImage(frames[index]));
-                try {
-                    if (i == 5) Thread.sleep(attackSpeed + 50);
-                    else Thread.sleep(attackSpeed);
-                } catch (InterruptedException e) { return; }
-            }
-
-            // Phase 3: Dash back
-            Platform.runLater(() -> {
-                TranslateTransition moveBack = new TranslateTransition(Duration.millis(dashSpeed * 9), this);
-                moveBack.setToX(0);
-                moveBack.setInterpolator(javafx.animation.Interpolator.EASE_BOTH);
-                moveBack.play();
-            });
-
-            for (int i = 9; i <= 17; i++) {
-                int index = i;
-                Platform.runLater(() -> this.setImage(dashFrames[index]));
-                try { Thread.sleep(dashSpeed); } catch (InterruptedException e) { return; }
-            }
-
-            Platform.runLater(() -> this.setImage(frames[0]));
-        });
-
-        animationThread.setDaemon(true);
-        animationThread.start();
-
-        double vol = SceneAndSoundManager.getSfxVolume() * SceneAndSoundManager.getMasterVolume();
-        if(attackSound != null) attackSound.play(vol);
+            s.frame(this, frames[i], i == 3 ? 150 : 100);
+        }
+        s.tween(translateXProperty(), dx, 0, DASH_MS, Interpolator.EASE_BOTH);
+        for (int i = 9; i <= 17; i++) s.frame(this, dashFrames[i], 50);
+        returnToIdle(s, dashFrames[17]);
+        s.play(onDone);
     }
 
-    /**
-     * Plays the guard animation using frames 7–12, then returns to idle.
-     * Expands sprite width to compensate for the wider canvas of guard frames.
-     * Runs on a daemon thread.
-     */
     @Override
-    public void guard() {
-        animationThread = new Thread(() -> {
-            // Expand size and compensate position so character doesn't slide
-            Platform.runLater(this::expandToActionSize);
-
-            for (int i = 7; i <= 12; i++) {
-                int frameIndex = i;
-                Platform.runLater(() -> this.setImage(frames[frameIndex]));
-                try { Thread.sleep(113); } catch (InterruptedException e) { break; }
-            }
-
-            Platform.runLater(() -> {
-                this.setImage(frames[0]);
-                restoreIdleSize(); // restore original size and position
-            });
-        });
-        animationThread.setDaemon(true);
-        animationThread.start();
-
-        double vol = SceneAndSoundManager.getSfxVolume() * SceneAndSoundManager.getMasterVolume();
-        if(defenseSound != null) defenseSound.play(vol);
+    public void guard(Runnable onDone) {
+        Sequence s = Sequence.create();
+        for (int i = 7; i <= 12; i++) s.frame(this, frames[i], 113);
+        s.cue(defenseSound).run(this::raiseGuardAura);
+        returnToIdle(s, frames[12]);
+        s.play(onDone);
     }
 
-    /**
-     * Plays the Garuda ultimate animation using frames 13–21.
-     * A longer delay is inserted at frame 17 to emphasise the finishing pose.
-     * Expands sprite width to compensate for the wider canvas of ult frames.
-     * Runs on a daemon thread.
-     */
+    /** Garuda: three surges while the water dragon rises (frames 18, 19, 20). */
     @Override
-    public void ult() {
-        animationThread = new Thread(() -> {
-            // Expand size and compensate position so character doesn't slide
-            Platform.runLater(this::expandToActionSize);
-
-            for (int i = 13; i <= 21; i++) {
-                int frameIndex = i;
-                Platform.runLater(() -> this.setImage(frames[frameIndex]));
-                try {
-                    Thread.sleep(155);
-                    if(frameIndex == 17) Thread.sleep(450);
-                } catch (InterruptedException e) { break; }
-            }
-
-            Platform.runLater(() -> {
-                this.setImage(frames[0]);
-                restoreIdleSize(); // restore original size and position
+    public void ult(EnemyModel boss, DoubleConsumer onHit, Runnable onDone) {
+        sfx(UltimateSound);
+        Sequence s = Sequence.create();
+        for (int i = 13; i <= 21; i++) {
+            int hit = i - 17;
+            if (hit >= 1 && hit <= 3) s.cue(attackSound).run(() -> { // one slash for each of the three surges
+                if (onHit != null) onHit.accept(hit / 3.0);
             });
-        });
-        animationThread.setDaemon(true);
-        animationThread.start();
-
-        double vol = SceneAndSoundManager.getSfxVolume() * SceneAndSoundManager.getMasterVolume();
-        if(UltimateSound != null) UltimateSound.play(vol);
-        if(attackSound != null) attackSound.play(vol);
+            s.frame(this, frames[i], i == 17 ? 605 : 155);
+        }
+        returnToIdle(s, frames[21]);
+        s.play(onDone);
     }
 }

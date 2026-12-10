@@ -1,230 +1,180 @@
 package UI;
 
-import application.SceneAndSoundManager;
-import javafx.application.Platform;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.media.AudioClip;
+import javafx.util.Duration;
+import java.util.function.DoubleConsumer;
 
-/**
- * Sprite animation controller for the character Kujo Jotaro.
- * <p>
- * Features a looping two-frame idle animation running on a background thread,
- * and coordinates with a {@link StandAnimate} instance to summon Star Platinum
- * at specific frames of each action.
- * </p>
- * <p>Extends {@link XAnimate}.</p>
- *
- * @author Purin Sukawas
- * @version 1.0
- */
+/** Kujo Jotaro. He poses while his Stand ({@link StandAnimate}) does the fighting. */
 public class JotaroAnimate extends XAnimate {
-    private AudioClip attackSound;
-    private AudioClip defenseSound;
-    private AudioClip UltimateSound;
-    private AudioClip standappearsound;
+    /** The Stand floats this far to the right of him. */
+    private static final double STAND_OFFSET_X = 73;
 
-    private Thread animationThread;
+    private final Image[] idleFrames = {load("/Jotaro/frame_3.png"), load("/Jotaro/frame_4.png")};
+    private final Image[] attackFrames = new Image[10];
+    private final Image[] ultFrames = new Image[10];
+    private AudioClip standAppearSound;
     private StandAnimate stand;
-    private Thread idleThread;
-    private volatile boolean idleRunning = true;
+    private Timeline idleLoop;
+    /** True from the guard card until the boss's hit lands: the Stand then stands in front of him. */
+    private boolean guarding;
 
-    private Image[] frames = {
-            new Image(getClass().getResourceAsStream("/Jotaro/frame_3.png")),
-            new Image(getClass().getResourceAsStream("/Jotaro/frame_4.png"))
-    };
+    public JotaroAnimate() {
+        super(false);
+        for (int i = 0; i < 10; i++) {
+            attackFrames[i] = load(String.format("/Jotaro/attack_%02d.png", i + 1));
+            ultFrames[i] = load(String.format("/Jotaro/ult_%02d.png", i + 1));
+        }
+        // ult_08..10 are the same poses as j_7..j_9 but shrunk to fit a small canvas; j_7..j_9 are at true size
+        for (int i = 7; i < 10; i++) ultFrames[i] = load("/Jotaro/j_" + i + ".png");
+        setPivotOnFeet(true);
+        setIdleFrame(idleFrames[0]);
+        try {
+            attackSound = Sfx.clip("/sound/callstand.wav");
+            defenseSound = attackSound;
+            UltimateSound = attackSound;
+            standAppearSound = Sfx.clip("/sound/s_ap.wav");
+        } catch (Exception e) {
+            // a missing sound must never stop the game
+        }
+        startIdle();
+    }
 
-    /**
-     * Links a {@link StandAnimate} to this character so the Stand can be
-     * summoned at the correct frame of each action animation.
-     *
-     * @param stand The {@link StandAnimate} instance to attach.
-     */
     public void setStand(StandAnimate stand) {
         this.stand = stand;
+        placeStand();
     }
 
-    /**
-     * Starts a looping idle animation that alternates between 2 frames
-     * on a background daemon thread.
-     * Called automatically during construction and after each action finishes.
-     */
-    private void startIdleAnimation() {
-        idleThread = new Thread(() -> {
-            int frame = 0;
-            while (idleRunning) {
-                int index = frame % 2;
-                Platform.runLater(() -> setImage(frames[index]));
-                frame++;
-                try { Thread.sleep(250); } catch (InterruptedException e) { break; }
-            }
-        });
-        idleThread.setDaemon(true);
-        idleThread.start();
-    }
-
-    /**
-     * Constructs the Jotaro animation, loads all SFX clips,
-     * and starts the idle animation loop automatically.
-     */
-    public JotaroAnimate() {
-        super();
-        this.setImage(frames[0]);
-        this.setPreserveRatio(true);
-
-        try {
-            attackSound      = new AudioClip(getClass().getResource("/sound/callstand.wav").toExternalForm());
-            standappearsound = new AudioClip(getClass().getResource("/sound/s_ap.wav").toExternalForm());
-            defenseSound     = new AudioClip(getClass().getResource("/sound/callstand.wav").toExternalForm());
-            UltimateSound    = new AudioClip(getClass().getResource("/sound/callstand.wav").toExternalForm());
-        } catch (Exception e) { }
-
-        startIdleAnimation();
-    }
-
-    /**
-     * Plays the attack animation (10 frames).
-     * The Stand is summoned to punch at frame 7.
-     * Stops the idle loop before playing and restarts it afterwards.
-     * Runs on a daemon thread.
-     */
     @Override
-    public void attack() {
-        idleRunning = false;
-        Image[] attackFrames = {
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_01.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_02.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_03.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_04.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_05.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_06.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_07.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_08.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_09.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_10.png"))
-        };
-
-        animationThread = new Thread(() -> {
-            for (int i = 0; i < attackFrames.length; i++) {
-                int frameIndex = i;
-                Platform.runLater(() -> this.setImage(attackFrames[frameIndex]));
-
-                try {
-                    // Summon Stand at frame 7 for the finishing punch
-                    if (i == 7 && stand != null) {
-                        stand.attack();
-                        Thread.sleep(200);
-                    }
-                    Thread.sleep(150);
-                } catch (InterruptedException e) { break; }
-            }
-            Platform.runLater(() -> this.setImage(frames[0]));
-            idleRunning = true;
-            startIdleAnimation();
-        });
-
-        animationThread.setDaemon(true);
-        animationThread.start();
-
-        double vol = SceneAndSoundManager.getSfxVolume() * SceneAndSoundManager.getMasterVolume();
-        if(attackSound != null) attackSound.play(vol);
-        if(standappearsound != null) standappearsound.play(vol);
+    public void place(double footX, double groundY) {
+        super.place(footX, groundY);
+        placeStand();
     }
 
-    /**
-     * Plays the guard animation (6 frames).
-     * The Stand steps forward to shield Jotaro at frame 1.
-     * Stops the idle loop before playing and restarts it afterwards.
-     * Runs on a daemon thread.
-     */
-    @Override
-    public void guard() {
-        idleRunning = false;
-        Image[] guardFrames = {
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_01.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_02.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_03.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_04.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_05.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/attack_06.png"))
-        };
-
-        animationThread = new Thread(() -> {
-            for (int i = 0; i < guardFrames.length; i++) {
-                int frameIndex = i;
-                Platform.runLater(() -> this.setImage(guardFrames[frameIndex]));
-                try {
-                    if (i == 1 && stand != null) {
-                        stand.guard(); // Stand steps forward to defend
-                    }
-                    Thread.sleep(150);
-                } catch (InterruptedException e) { break; }
-            }
-            Platform.runLater(() -> this.setImage(frames[0]));
-            idleRunning = true;
-            startIdleAnimation();
-        });
-
-        animationThread.setDaemon(true);
-        animationThread.start();
-
-        double vol = SceneAndSoundManager.getSfxVolume() * SceneAndSoundManager.getMasterVolume();
-        if(defenseSound != null) defenseSound.play(vol);
-        if(standappearsound != null) standappearsound.play(vol);
+    private void placeStand() {
+        if (stand != null) stand.place(getFootX() + STAND_OFFSET_X, getGroundY());
     }
 
-    /**
-     * Plays the ORA ORA ultimate animation (10 frames).
-     * The Stand is summoned to perform a barrage at frame 7.
-     * A 5-second hold is applied at the final frame to let the Stand finish.
-     * Stops the idle loop before playing and restarts it afterwards.
-     * Runs on a daemon thread.
-     */
+    private void startIdle() {
+        stopIdle();
+        idleLoop = new Timeline(
+                new KeyFrame(Duration.ZERO, e -> setImage(idleFrames[0])),
+                new KeyFrame(Duration.millis(250), e -> setImage(idleFrames[1])),
+                new KeyFrame(Duration.millis(500)));
+        idleLoop.setCycleCount(Animation.INDEFINITE);
+        Director.play(idleLoop);
+    }
+
+    private void stopIdle() {
+        if (idleLoop != null) idleLoop.stop();
+    }
+
+    private Runnable finishWhenBothDone(Runnable onDone) {
+        return joinAll(2, () -> {
+            startIdle();
+            if (guarding && stand != null) stand.holdGuard();
+            if (onDone != null) onDone.run();
+        });
+    }
+
     @Override
-    public void ult() {
-        idleRunning = false;
-        Image[] ultFrames = {
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_01.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_02.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_03.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_04.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_05.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_06.png")), // pointing command pose
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_07.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_08.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_09.png")),
-                new Image(getClass().getResourceAsStream("/Jotaro/ult_10.png")),
-        };
-
-        animationThread = new Thread(() -> {
-            for (int i = 0; i < ultFrames.length; i++) {
-                int frameIndex = i;
-                Platform.runLater(() -> this.setImage(ultFrames[frameIndex]));
-                try {
-                    // Trigger Stand barrage at frame 7
-                    if (i == 7 && stand != null) {
-                        stand.ult();
-                    }
-
-                    // Hold the final frame for 5 seconds to let the Stand finish its barrage
-                    if (i == 9) {
-                        Thread.sleep(5000);
+    public void attack(EnemyModel boss, Runnable onImpact, Runnable onDone) {
+        stopIdle();
+        if (stand != null && stand.isGuarding()) stand.stepBack(250); // the Stand attacks from its usual spot
+        sfx(attackSound);
+        sfx(standAppearSound);
+        Runnable both = finishWhenBothDone(onDone);
+        Sequence s = Sequence.create();
+        for (int i = 0; i < attackFrames.length; i++) {
+            if (i == 7) {
+                s.run(() -> {
+                    if (stand != null) {
+                        stand.attack(boss, onImpact, both);
                     } else {
-                        Thread.sleep(150);
+                        if (onImpact != null) onImpact.run();
+                        both.run();
                     }
-
-                } catch (InterruptedException e) { break; }
+                });
             }
-            Platform.runLater(() -> this.setImage(frames[0]));
-            idleRunning = true;
-            startIdleAnimation();
-        });
+            s.frame(this, attackFrames[i], i == 7 ? 350 : 150);
+        }
+        s.play(both);
+    }
 
-        animationThread.setDaemon(true);
-        animationThread.start();
+    @Override
+    public void guard(Runnable onDone) {
+        stopIdle();
+        guarding = true;
+        sfx(defenseSound);
+        sfx(standAppearSound);
+        Runnable both = finishWhenBothDone(onDone);
+        Sequence s = Sequence.create();
+        for (int i = 0; i < 6; i++) {
+            if (i == 1) {
+                s.run(() -> {
+                    if (stand != null) stand.guard(both);
+                    else both.run();
+                });
+            }
+            s.frame(this, attackFrames[i], 150);
+        }
+        s.play(both);
+    }
 
-        double vol = SceneAndSoundManager.getSfxVolume() * SceneAndSoundManager.getMasterVolume();
-        if(UltimateSound != null) UltimateSound.play(vol);
-        if(standappearsound != null) standappearsound.play(vol);
+    @Override
+    public void ult(EnemyModel boss, DoubleConsumer onHit, Runnable onDone) {
+        stopIdle();
+        if (stand != null && stand.isGuarding()) stand.stepBack(250);
+        sfx(UltimateSound);
+        sfx(standAppearSound);
+        Runnable both = finishWhenBothDone(onDone);
+        Sequence s = Sequence.create();
+        for (int i = 0; i < ultFrames.length; i++) {
+            if (i == 7) {
+                s.run(() -> {
+                    if (stand != null) {
+                        stand.ult(boss, onHit, both);
+                    } else {
+                        if (onHit != null) onHit.accept(1.0);
+                        both.run();
+                    }
+                });
+            }
+            s.frame(this, ultFrames[i], 150);
+        }
+        s.play(both);
+    }
+
+    /** The boss's hit lands: the Stand in front takes it and steps back. */
+    @Override
+    public void guardBroken() {
+        if (!guarding) return;
+        guarding = false;
+        if (stand != null) stand.absorbHit();
+    }
+
+    /** The strike arrives at the Stand while it guards, not at Jotaro behind it. */
+    @Override
+    public double getStrikeX() {
+        return guarding && stand != null ? stand.getFrontX() : super.getStrikeX();
+    }
+
+    @Override
+    public void dodge() {
+        super.dodge();
+        if (stand != null && !stand.isGuarding()) stand.slide(DODGE_STEP);
+    }
+
+    @Override
+    public void defeat() {
+        if (isDefeated()) return; // called again after every action: the Stand must not vanish twice
+        stopIdle();
+        guarding = false;
+        super.defeat();
+        setImage(idleFrames[0]);
+        if (stand != null) stand.vanish();
     }
 }

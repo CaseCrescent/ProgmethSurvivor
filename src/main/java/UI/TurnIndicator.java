@@ -2,66 +2,98 @@ package UI;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 
 /**
- * UI component that displays whose turn it currently is.
- * <p>
- * Shows "YOUR TURN" with a green border during the player's turn
- * and "ENEMY TURN" with a red border during the enemy's turn.
- * </p>
+ * The banner at the top of the battle: whose turn it is, how many actions are left this turn,
+ * and a short hint telling the player what to click next.
+ *
+ * @author Purin Sukawas
+ * @version 1.1
  */
-public class TurnIndicator extends StackPane {
-    private Label turnLabel;
-    private Rectangle background;
+public class TurnIndicator extends VBox {
+    private static final int ACTIONS_PER_TURN = character.GameRules.ACTIONS_PER_TURN;
 
-    /**
-     * Constructs the turn indicator with default styling and initial text.
-     */
+    private final Label turnLabel;
+    private final Rectangle background;
+    private final Circle[] pips = new Circle[ACTIONS_PER_TURN];
+    private final Text hint;
+
     public TurnIndicator() {
+        super(8);
+        setAlignment(Pos.TOP_CENTER);
+        setPrefWidth(300);
+        setMaxWidth(300);
+
         background = new Rectangle(300, 60);
-        background.setFill(Color.web("#2c3e50", 0.8));
+        background.setFill(Theme.PANEL);
         background.setArcWidth(20);
         background.setArcHeight(20);
-        background.setStroke(Color.GOLD);
+        background.setStroke(Theme.GOLD);
         background.setStrokeWidth(2);
 
         turnLabel = new Label("STARTING GAME...");
-        turnLabel.setTextFill(Color.WHITE);
-        turnLabel.setFont(Font.font("Tahoma", FontWeight.BOLD, 24));
+        turnLabel.setTextFill(Theme.TEXT);
+        turnLabel.setFont(Theme.font(24, true));
+        StackPane banner = new StackPane(background, turnLabel);
+        banner.setAlignment(Pos.CENTER);
 
-        this.getChildren().addAll(background, turnLabel);
-        this.setAlignment(Pos.CENTER);
-        this.setLayoutX(490);
-        this.setLayoutY(50);
+        HBox actionRow = new HBox(8);
+        actionRow.setAlignment(Pos.CENTER);
+        Text actionLabel = Theme.text("ACTIONS", 14, Theme.TEXT_DIM);
+        actionRow.getChildren().add(actionLabel);
+        for (int i = 0; i < pips.length; i++) {
+            pips[i] = new Circle(7);
+            pips[i].setStroke(Theme.GOLD);
+            pips[i].setStrokeWidth(2);
+            actionRow.getChildren().add(pips[i]);
+        }
+
+        hint = Theme.outlined("", 18, Theme.TEXT);
+
+        // The line sits in a box exactly as wide as the banner: a long explanation spreads out evenly to both sides
+        // instead of widening this panel (which used to push the banner sideways while hovering a card).
+        StackPane hintBox = new StackPane(hint);
+        hintBox.setAlignment(Pos.CENTER);
+        hintBox.setMinWidth(300);
+        hintBox.setPrefWidth(300);
+        hintBox.setMaxWidth(300);
+
+        getChildren().addAll(banner, actionRow, hintBox);
+        setLayoutX(490);
+        setLayoutY(50);
+        setActions(0);
     }
 
-    /**
-     * Updates the indicator text and border colour based on whose turn it is.
-     *
-     * @param turn {@code 0} for the player's turn (green border),
-     *             {@code 1} for the enemy's turn (red border).
-     */
+    /** Shows whose turn it is: 0 = the player's, anything else = the enemy's. */
     public void updateTurn(int turn) {
         if (turn == 0) {
             turnLabel.setText("YOUR TURN");
-            background.setStroke(Color.LIMEGREEN);
+            background.setStroke(Theme.GOLD);
         } else {
             turnLabel.setText("ENEMY TURN");
-            background.setStroke(Color.ORANGERED);
+            background.setStroke(Theme.ENEMY);
         }
     }
 
-    /**
-     * Positions this indicator within its parent pane.
-     *
-     * @param x X-axis position (layout x).
-     * @param y Y-axis position (layout y).
-     */
+    /** Fills as many action markers as actions remain this turn. */
+    public void setActions(int left) {
+        for (int i = 0; i < pips.length; i++) {
+            pips[i].setFill(i < left ? Theme.GOLD : Color.TRANSPARENT);
+        }
+    }
+
+    /** One short line that says what to do next (empty hides it). */
+    public void setHint(String text) {
+        hint.setText(text);
+    }
+
     public void setPosition(double x, double y) {
         this.setLayoutX(x);
         this.setLayoutY(y);

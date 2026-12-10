@@ -10,20 +10,41 @@ A turn-based card strategy game — Programming Methodology Project (2110215)
 
 Play as iconic characters including **King Noctis**, **Kujo Jotaro** and **Agent X**, each with unique sprite animations, video cutscenes, and distinct ultimate skills.
 
+> **v1.1** polishes the submitted game: better animation and sound timing, clearer on-screen information and a much smaller download. The original submission is kept as [`v1.0`](https://github.com/CaseCrescent/ProgmethSurvivor/releases/tag/v1.0).
+
 ---
 
 ## ✨ Key Features
 
 - **Turn-Based Combat** — 2 actions per turn; manage Action Points and Ult Orbs strategically
-- **Card System** — Attack (deal damage + gain orbs), Guard (temporary defence buff), Ultimate (powerful skill after 3 orbs)
+- **Card System** — Attack (deal damage + gain orbs), Guard (+20 DEF until the boss hits that operator), Ultimate (powerful skill after 3 orbs)
+- **Critical Hits & Dodge** — attacks can crit (×1.5) and operators can dodge the boss
 - **Unique Characters**
   - **King Noctis** — Warp Strike animation, Armour Break + Bleed debuffs
   - **Kujo Jotaro** — Summons Star Platinum Stand for multi-hit barrages
   - **X (Default)** — Self-heal and strength buff ultimate
-- **Cutscene System** — Full `.mp4` intro and per-character ultimate cutscenes
-- **Dynamic Audio** — BGM fade in/out during cutscenes, per-action SFX
-- **Settings Menu** — Adjustable Master / Music / SFX volume and fullscreen toggle
+- **Status Symbols** — armour (cracked, broken), bleeding, guard shield and attack boost under the health bars
+- **Cutscene System** — Full `.mp4` intro and per-character ultimate cutscenes (skippable)
+- **Dynamic Audio** — BGM fade in/out during cutscenes, per-action SFX timed to each hit
+- **Menus** — How to Play, `Esc` pause menu, and Settings (volume, fullscreen, ultimate videos) that are remembered
 - **Responsive Scaling** — Game maintains 16:9 ratio at any window size
+
+### Operators
+
+| Operator | HP | STR | DEF | Crit | Dodge | Ultimate |
+|---|---|---|---|---|---|---|
+| **King Noctis** | 100 | 200 | 5 | 15% | 20% | 700 damage, −30 boss DEF, bleed 100 × 3 turns |
+| **Kujo Jotaro** | 200 | 100 | 15 | 10% | 5% | 550 damage |
+| **X** | 150 | 150 | 10 | 10% | 10% | +50 STR (stacks), heal 50 HP |
+
+### Controls
+
+| Action | How |
+|---|---|
+| Play a card | Click an operator, then a card (for Attack, then click the boss) |
+| Pause menu | `Esc` or the Pause button |
+| Leave fullscreen | `F11` or Settings |
+| Skip a video | Click, `Space`, `Enter` or `Esc` |
 
 ---
 
@@ -33,8 +54,10 @@ Play as iconic characters including **King Noctis**, **Kujo Jotaro** and **Agent
 |---|---|
 | **Inheritance** | `Operator`, `Enemy` extend abstract `Character`; `NoctisAnimate`, `JotaroAnimate` extend `XAnimate`; `CardAtk/Df/Ult` extend `Card` |
 | **Polymorphism** | `List<XAnimate>` holds different characters; `attack()`, `guard()`, `ult()` behave differently per subclass |
-| **Interface** | `Attackable`, `Guardable`, `Ultable` enforce behaviour across card types |
+| **Interface** | `Attackable`, `Guardable` enforce behaviour across card types |
 | **Encapsulation** | All fields private/protected with validated Getters/Setters (HP clamping, Strength min=1, Defence min=0) |
+
+Class diagram: [`UML.puml`](UML.puml)
 
 ---
 
@@ -44,24 +67,18 @@ Play as iconic characters including **King Noctis**, **Kujo Jotaro** and **Agent
 GameProject2/
 ├── src/
 │   ├── main/java/
-│   │   ├── application/        → Main, SceneAndSoundManager, Menu screens, CutsceneControls
-│   │   ├── character/          → Character (abstract), Operator, Enemy
-│   │   ├── CardGame/           → Card, CardAtk, CardDf, CardUlt + Interfaces
-│   │   ├── GameLogic/          → GameLogic (State Machine), EnemyAI, SkillManager
-│   │   └── UI/                 → XAnimate, NoctisAnimate, JotaroAnimate, StandAnimate,
-│   │                              CardUI, CharacterHpBar, EnemyModel, TurnIndicator
-│   └── test/java/
-│       ├── CharacterBoundaryTest.java   → HP/Stat clamping boundary tests (10 cases)
-│       ├── CoreMechanicsTest.java       → Damage formula, Guard, Ult resource tests (3 cases)
-│       ├── GameScenarioTest.java        → Bleed, Orb cap, overkill scenarios (4 cases)
-│       └── SkillManagerTest.java        → Per-character ultimate logic tests (8 cases)
-├── resources/
-│   ├── cutscene/               → intro.mp4, ulti_noctis.mp4, ulti_jotaro.mp4, ulti_x.mp4
-│   ├── sound/                  → BGM and SFX .wav files
-│   ├── Noctis/, Jotaro/, X/    → Character sprite frames
-│   └── Stand/, attack/         → Stand sprite frames
-├── JavaDocs/                   → Generated JavaDoc HTML
-├── report Progmeth.pdf         → Project report PDF
+│   │   ├── application/   → Launcher, menus, cutscenes, sound
+│   │   ├── character/     → Operator, Enemy, GameRules
+│   │   ├── CardGame/      → Cards and their interfaces
+│   │   ├── GameLogic/     → Turn state machine, EnemyAI, SkillManager
+│   │   └── UI/            → Animations, cards, health bars, effects
+│   ├── main/resources/
+│   │   ├── cutscene/      → .mp4 videos
+│   │   ├── sound/         → .mp3 music, .wav SFX
+│   │   └── Noctis, Jotaro, X, Stand, attack  → sprite frames
+│   └── test/java/         → JUnit 5 tests
+├── JavaDocs/              → Generated JavaDoc HTML
+├── report Progmeth.pdf    → Project report (describes v1.0)
 └── README.md
 ```
 
@@ -69,7 +86,7 @@ GameProject2/
 
 ## ⚠️ Important — Git LFS Notice
 
-This project uses **Git Large File Storage (LFS)** for large media assets (`.mp4` video cutscenes and `.wav` audio files).
+This project uses **Git Large File Storage (LFS)** for large media assets (`.mp4` video cutscenes and audio files).
 
 > **❌ Do NOT use "Download ZIP" from GitHub** — the media files will be broken pointer files (~1 KB each) and the game will crash on launch with:
 > ```
@@ -83,7 +100,7 @@ This project uses **Git Large File Storage (LFS)** for large media assets (`.mp4
 ### Prerequisites
 - [Git](https://git-scm.com/) installed
 - [Git LFS](https://git-lfs.com/) installed
-- Java 17+ (with JavaFX)
+- **JDK 25** (Windows x64)
 
 ### Step-by-step
 
@@ -94,18 +111,18 @@ git lfs install
 
 **2. Clone the repository**
 ```bash
-git clone https://github.com/2110215-ProgMeth/cedt-project-2025-2-kidmaioak.git
+git clone https://github.com/CaseCrescent/ProgmethSurvivor.git
 ```
 
 **3. Pull LFS assets** (if media files are missing or only ~1 KB in size)
 ```bash
-cd cedt-project-2025-2-kidmaioak
+cd ProgmethSurvivor
 git lfs pull
 ```
 
 **4. Verify** — Check that these files are larger than a few MB:
-- `resources/cutscene/intro.mp4`
-- `resources/sound/menu_bgm.wav`
+- `src/main/resources/cutscene/intro.mp4`
+- `src/main/resources/sound/menu_bgm.mp3`
 
 ---
 
@@ -113,40 +130,40 @@ git lfs pull
 
 ### Option A — Run the JAR file (Recommended)
 
-> The JAR file must be run **inside a new folder** that also contains the resource directories. Running it directly from the download location may cause asset loading issues.
-
-1. Download the latest `.jar` from the [Releases](https://github.com/2110215-ProgMeth/cedt-project-2025-2-kidmaioak/releases) section
-2. Create a **new empty folder** anywhere on your machine
-3. Place the `.jar` file inside that new folder
-4. Open a terminal in that folder and run:
+1. Download `ProgmethSurvivor.jar` from the [Releases](https://github.com/CaseCrescent/ProgmethSurvivor/releases/latest) section
+2. Open a terminal in the folder that holds it and run:
 
 ```bash
 java -jar ProgmethSurvivor.jar
 ```
 
-> **Note:** If you get a JavaFX error, make sure your Java installation includes JavaFX, or use a JDK bundle that includes it (e.g., Liberica JDK Full).
+> **Note:** Needs **Java 25 or newer** on Windows x64. JavaFX and all game files are already inside the jar.
 
-### Option B — Run from IntelliJ IDEA
+### Option B — Run from source
 
-1. Open the project in IntelliJ IDEA
-2. Set SDK to Java 17+ with JavaFX configured
-3. Run `Main.java` in the `application` package
+```bash
+./gradlew run
+```
+
+Or open the project in IntelliJ IDEA, set the SDK to 25 and run `Launcher.java` in the `application` package.
 
 ---
 
 ## 🧪 Testing
 
-JUnit 4 test suite is located in `src/test/java/`.
+JUnit 5 test suite is located in `src/test/java/`.
 
-Run all tests in IntelliJ via: **Right-click the test folder → Run All Tests**
+Run all tests with `./gradlew test`, or in IntelliJ via: **Right-click the test folder → Run All Tests**
 
-| Test Class | Coverage | Cases          |
-|---|---|----------------|
-| `CharacterBoundaryTest` | HP/Stat clamping, Guard reset, Guard stack prevention | 10             |
-| `CoreMechanicsTest` | Damage formula, Guard mechanics, Ult resource management | 3              |
-| `GameScenarioTest` | Negative damage protection, Bleed status, Orb cap, HP floor | 4              |
-| `SkillManagerTest` | Noctis / Jotaro / X ultimate skill logic, overkill protection | 8 + 1 mockTest |
+| Test Class | Coverage | Cases |
+|---|---|---|
+| `CharacterBoundaryTest` | HP/Stat clamping, Guard reset, Guard stack prevention | 10 |
+| `CoreMechanicsTest` | Damage formula, Guard mechanics, Ult resource management | 3 |
+| `GameScenarioTest` | Negative damage protection, Bleed status, Orb cap, HP floor | 4 |
+| `SkillManagerTest` | Noctis / Jotaro / X ultimate skill logic, overkill protection | 9 |
+| `CombatRulesTest` | Critical hits, dodge, seeded dice | 9 |
+| `GameRulesTest` | Shared rule numbers and on-screen texts | 7 |
 
-**Total: 26 test cases**
+**Total: 42 test cases**
 
 ---

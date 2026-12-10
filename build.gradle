@@ -13,11 +13,8 @@ repositories {
 
 dependencies {
     implementation 'org.openjfx:javafx-controls:24.0.1'
-    implementation 'org.openjfx:javafx-fxml:24.0.1'
-    implementation 'org.openjfx:javafx-web:24.0.1'
     implementation 'org.openjfx:javafx-graphics:24.0.1'
     implementation 'org.openjfx:javafx-media:24.0.1'
-    implementation 'org.openjfx:javafx-swing:24.0.1'
 
     testImplementation 'org.testfx:testfx-core:4.0.17'
     testImplementation 'org.testfx:testfx-junit5:4.0.17'
@@ -25,11 +22,12 @@ dependencies {
 
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 javafx {
     version = '24.0.1'
-    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics', 'javafx.media', 'javafx.web', 'javafx.swing']
+    modules = ['javafx.controls', 'javafx.graphics', 'javafx.media']
 }
 
 application {
@@ -58,7 +56,8 @@ jar {
 
     manifest {
         attributes(
-            'Main-Class': 'application.Launcher'
+            'Main-Class': 'application.Launcher',
+            'Enable-Native-Access': 'ALL-UNNAMED'
         )
     }
 
@@ -76,6 +75,10 @@ jar {
         include '**/*.mp4'
         include '**/*.png'
     }
+
+    // old media kept in the repository but not used by the game
+    exclude 'sound/eldengame_bgm.wav', 'sound/oldgame_bgm.wav', 'sound/oldmenu_bgm.wav'
+    exclude 'cutscene/oldintro.mp4', 'cutscene/oldulti_jotaro.mp4', 'old_skillcard/**', 'UML.png'
 
     exclude 'META-INF/*.SF'
     exclude 'META-INF/*.DSA'

@@ -20,6 +20,8 @@ public class Operator extends Character {
     private int ultOrbs;
     private boolean isGuard = false;
     private int initDef; // stores the base defence for guard reset
+    private double critChance;
+    private double dodgeChance;
 
     /**
      * Constructs a new Operator and records the initial defence value
@@ -100,8 +102,8 @@ public class Operator extends Character {
      * @param orbs Desired orb count.
      */
     public void setUltOrbs(int orbs) {
-        if(orbs > 3) {
-            this.ultOrbs = 3;
+        if(orbs > GameRules.ORBS_FOR_ULTIMATE) {
+            this.ultOrbs = GameRules.ORBS_FOR_ULTIMATE;
         } else {
             this.ultOrbs = orbs;
         }
@@ -136,4 +138,14 @@ public class Operator extends Character {
     public boolean isGuard() {
         return isGuard;
     }
+
+    /** Chance (0..1) that a normal attack is a critical hit. */
+    public double getCritChance() { return critChance; }
+
+    public void setCritChance(double chance) { this.critChance = Math.max(0, Math.min(0.95, chance)); }
+
+    /** Chance (0..1) to dodge a boss attack completely. */
+    public double getDodgeChance() { return dodgeChance; }
+
+    public void setDodgeChance(double chance) { this.dodgeChance = Math.max(0, Math.min(0.95, chance)); }
 }
